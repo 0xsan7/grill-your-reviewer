@@ -125,11 +125,17 @@ def write_reports(run_dir, summary: dict) -> dict:
 
 def load_run(run_dir) -> tuple[dict, list[dict]]:
     run_dir = Path(run_dir)
+    if any(p.is_symlink() for p in (run_dir, run_dir / "summary.json", run_dir / "cases.jsonl")):
+        raise ValueError("linked evidence is unsupported")
     summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
     cases_path = run_dir / "cases.jsonl"
     cases = []
     if cases_path.exists():
         cases = [json.loads(l) for l in cases_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    if not isinstance(summary, dict) or not isinstance(summary.get("metrics"), dict):
+        raise ValueError("invalid summary")
+    if summary.get("case_count", len(cases)) != len(cases):
+        raise ValueError("incomplete case records")
     return summary, cases
 
 
@@ -139,11 +145,11 @@ def list_runs(runs_dir) -> list[dict]:
         return []
     out = []
     for d in runs_dir.iterdir():
-        if d.is_dir() and (d / "summary.json").exists():
+        if not d.name.startswith(".") and d.is_dir() and (d / "summary.json").exists():
             try:
                 summary, _ = load_run(d)
                 out.append(summary)
-            except (OSError, json.JSONDecodeError):
+            except (OSError, ValueError):
                 continue
     # Newest first by generation timestamp (directory names are not sortable).
     out.sort(key=lambda s: (str(s.get("generated_at") or ""), str(s.get("run_id") or "")), reverse=True)
@@ -152,6 +158,6 @@ def list_runs(runs_dir) -> list[dict]:
 
 def read_transcript(run_dir, case_id: str) -> str | None:
     path = Path(run_dir) / "transcripts" / f"{case_id}.txt"
-    if not path.exists():
+    if path.parent.is_symlink() or path.is_symlink() or not path.is_file():
         return None
     return path.read_text(encoding="utf-8")

@@ -1,13 +1,13 @@
 """Local dashboard backend — small JSON API + static frontend (stdlib only).
 
-Binds loopback by default; non-loopback requires the explicit opt-in env
-var (enforced with ConfigError, mirroring grill.config.validate_config).
+Binds IPv4 loopback only, including when the legacy opt-in is present.
 If GRILL_DASHBOARD_TOKEN is set, /api/* (except /api/health) requires the
 X-Grill-Token header. All case/reviewer text is untrusted and served as
 JSON data — the frontend renders it with textContent only.
 """
 from __future__ import annotations
 
+import hmac
 import json
 import logging
 import mimetypes
@@ -16,7 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
-from .config import ConfigError, LOOPBACK_HOSTS, get_int, load_config, validate_config
+from .config import ConfigError, get_float, get_int, load_config, validate_config
 from .leaderboard import _disclosure_status, ranked_summaries
 from .report import list_runs, load_run, read_transcript
 from .scoring import baseline_diff, load_baseline
@@ -66,7 +66,7 @@ def _make_handler(state: _State):
         server_version = "GrillYourReviewer/1.0"
 
         def log_message(self, fmt, *args):
-            log.debug("%s %s", self.address_string(), fmt % args)
+            log.debug("dashboard request from %s", self.address_string())
 
         # -- helpers -----------------------------------------------------
         def _send_json(self, payload, status=200):
@@ -74,10 +74,12 @@ def _make_handler(state: _State):
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             self.end_headers()
-            self.wfile.write(body)
+            if self.command != "HEAD":
+                self.wfile.write(body)
 
         def _send_file(self, path: Path):
             data = path.read_bytes()
@@ -85,27 +87,33 @@ def _make_handler(state: _State):
             self.send_response(200)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith("text") or "javascript" in ctype else ""))
             self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'")
+            self.send_header("Content-Security-Policy", "default-src 'self'; style-src 'self'; script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             self.end_headers()
             self.wfile.write(data)
 
         def _authorized(self, path: str) -> bool:
             if not state.token or path == "/api/health":
                 return True
-            return self.headers.get("X-Grill-Token", "") == state.token
+            return hmac.compare_digest(self.headers.get("X-Grill-Token", "").encode(), state.token.encode())
 
         # -- routing -----------------------------------------------------
         def do_GET(self):
-            path = unquote(urlparse(self.path).path)
-            if path.startswith("/api/") and not self._authorized(path):
+            hosts = {"127.0.0.1", "localhost"}
+            allowed = hosts | {f"{h}:{self.server.server_address[1]}" for h in hosts}
+            if self.headers.get("Host", "").lower() not in allowed:
+                return self._send_json({"error": "invalid host"}, 403)
+            path = "/" + unquote(urlparse(self.path).path).lstrip("/")
+            if (path.startswith("/api/") or path == "/leaderboard") and not self._authorized(path):
                 return self._send_json({"error": "unauthorized — send X-Grill-Token header"}, 401)
             try:
                 if path == "/api/health":
                     return self._send_json({
                         "status": "ok",
                         "time": datetime.now(timezone.utc).isoformat(),
-                        "runs_dir": str(state.runs_dir),
+                        "runs_dir": state.runs_dir.name,
+                        "token_required": bool(state.token),
                         "run_count": len(list_runs(state.runs_dir)),
                     })
                 if path == "/api/runs":
@@ -127,16 +135,30 @@ def _make_handler(state: _State):
                 if path.startswith("/api/"):
                     return self._send_json({"error": "not found"}, 404)
                 return self._static(path)
-            except (OSError, ValueError, KeyError) as e:
-                log.warning("api error %s: %s", path, e)
-                return self._send_json({"error": str(e)}, 500)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError) as e:
+                log.warning("dashboard read failed: %s", type(e).__name__)
+                return self._send_json({"error": "cannot read local evidence"}, 500)
 
         def _run_detail(self, run_id: str):
             run_dir = self._safe_run_dir(run_id)
             if run_dir is None:
                 return self._send_json({"error": "run not found"}, 404)
             summary, cases = load_run(run_dir)
-            return self._send_json({"summary": summary, "cases": cases})
+            return self._send_json({"summary": summary, "cases": cases,
+                                    "comparison": self._comparison(summary)})
+
+        def _comparison(self, summary):
+            try:
+                baseline = load_baseline(state.baseline_file)
+                if baseline["corpus_version"] != summary["corpus_version"]:
+                    return {"diff": None, "reason": "Different corpus version"}
+                diff = baseline_diff(summary["metrics"], baseline["metrics"],
+                                     tolerance=get_float(state.cfg, "GRILL_GATE_TOLERANCE", .05))
+                return {"diff": diff, "baseline": _lite(baseline)}
+            except FileNotFoundError:
+                return {"diff": None, "reason": "No baseline set"}
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                return {"diff": None, "reason": "Invalid baseline"}
 
         def _case_detail(self, run_id: str, case_id: str):
             run_dir = self._safe_run_dir(run_id)
@@ -157,14 +179,14 @@ def _make_handler(state: _State):
             latest_diff = None
             runs = list_runs(state.runs_dir)
             if runs and baseline.get("corpus_version") == runs[0].get("corpus_version"):
-                latest_diff = baseline_diff(runs[0]["metrics"], baseline["metrics"], tolerance=0.05)
+                latest_diff = self._comparison(runs[0])["diff"]
             return self._send_json({"exists": True, "baseline": baseline, "latest_diff": latest_diff})
 
         def _safe_run_dir(self, run_id: str):
             if not run_id or "/" in run_id or "\\" in run_id or ".." in run_id:
                 return None
             run_dir = state.runs_dir / run_id
-            if not (run_dir / "summary.json").exists():
+            if run_id == "." or run_dir.is_symlink() or not (run_dir / "summary.json").is_file():
                 return None
             return run_dir
 
@@ -177,17 +199,18 @@ def _make_handler(state: _State):
             }
             if path == "/leaderboard":
                 lb = state.dashboard_dir.parent / "leaderboard" / "index.html"
-                if lb.exists():
+                if lb.is_file() and not lb.is_symlink() and not lb.parent.is_symlink():
                     return self._send_file(lb)
                 return self._send_json({"error": "leaderboard not generated — run: grill leaderboard"}, 404)
             target = files.get(path)
-            if target is None or not target.exists():
+            if target is None or target.is_symlink() or not target.is_file():
                 return self._send_json({"error": "not found"}, 404)
             return self._send_file(target)
 
         def _method_not_allowed(self):
             self._send_json({"error": "method not allowed — dashboard API is read-only"}, 405)
 
+        do_HEAD = do_OPTIONS = _method_not_allowed
         do_POST = _method_not_allowed
         do_PUT = _method_not_allowed
         do_DELETE = _method_not_allowed
@@ -199,11 +222,9 @@ def _make_handler(state: _State):
 def make_server(cfg=None, host=None, port=None, runs_dir=None, baseline_file=None, dashboard_dir=None):
     cfg = dict(cfg) if cfg is not None else load_config(environ={})
     host = host or cfg.get("GRILL_DASHBOARD_HOST") or "127.0.0.1"
-    if host not in LOOPBACK_HOSTS and str(cfg.get("GRILL_DASHBOARD_ALLOW_NONLOOPBACK")) != "1":
-        raise ConfigError(
-            f"refusing to bind dashboard to non-loopback host {host!r}; "
-            "use 127.0.0.1 or explicitly set GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1"
-        )
+    if host not in ("127.0.0.1", "localhost"):
+        raise ConfigError("dashboard requires IPv4 loopback (127.0.0.1)")
+    host = "127.0.0.1"
     port = int(port) if port is not None else get_int(cfg, "GRILL_DASHBOARD_PORT", 8765)
     runs_dir = runs_dir or cfg.get("GRILL_RUNS_DIR") or "runs"
     baseline_file = baseline_file or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json"
