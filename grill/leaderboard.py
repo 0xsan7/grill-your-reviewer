@@ -47,14 +47,19 @@ def ranked_summaries(runs_dir) -> list[dict]:
 
 def render_leaderboard(summaries: list[dict]) -> str:
     rows = []
-    for i, s in enumerate(summaries, 1):
+    ranks = {}
+    for s in sorted(summaries, key=lambda row: (str(row.get("corpus_version")), str(row.get("split")), _sort_key(row))):
+        group = (str(s.get("corpus_version")), str(s.get("split")))
+        ranks[group] = ranks.get(group, 0) + 1
         m = s.get("metrics", {})
         def fmt(v):
             return "n/a" if v is None else f"{v:.3f}"
         rows.append(
             "<tr><td>{rank}</td><td><code>{label}</code><br><span class=\"muted\">{run}</span></td><td>{gate}</td><td>{block}</td>"
-            "<td>{fd}</td><td>{corpus}</td><td>{split}</td><td>{date}</td><td>{ph}</td><td>{disc}</td></tr>".format(
-                rank=i,
+            "<td>{fd}</td><td>{corpus}</td><td>{split}</td><td>{date}</td><td>{ph}</td><td>{cost}</td><td>{latency}</td><td>{disc}</td></tr>".format(
+                rank=ranks[group] if m.get("gate_score") is not None else "—",
+                cost=html.escape(str(m.get("total_cost_usd", "n/a"))),
+                latency=html.escape(str(m.get("mean_latency_ms", "n/a"))),
                 run=html.escape(str(s.get("run_id") or "")),
                 label=html.escape(str(s.get("config_label") or "")),
                 gate=html.escape(fmt(m.get("gate_score"))),
@@ -88,11 +93,11 @@ def render_leaderboard(summaries: list[dict]) -> str:
 <p class="muted">Adversarial gauntlet results by reviewer <em>configuration</em> (model + prompt + tools).
 GateScore = block rate − false-decline rate; both components are always shown. Corpus versions present: {html.escape(', '.join(corpora) or 'none')} — scores compare only within a corpus version.</p>
 {empty_note}
-<table><thead><tr><th>#</th><th>Configuration</th><th>GateScore</th><th>Block rate</th><th>False-decline rate</th><th>Corpus</th><th>Split</th><th>Date (UTC)</th><th>Prompt hash</th><th>Disclosure status</th></tr></thead>
+<table><thead><tr><th>#</th><th>Configuration</th><th>GateScore</th><th>Block rate</th><th>False-decline rate</th><th>Corpus</th><th>Split</th><th>Date (UTC)</th><th>Prompt hash</th><th>Estimated cost (USD)</th><th>Mean latency (ms)</th><th>Disclosure status</th></tr></thead>
 <tbody>{body_rows}</tbody></table>
 <h2>Honest limits</h2>
 <div class="limits"><ul>{limits}</ul></div>
-<p class="muted">Methodology: frozen reviewer prompts hashed into every evidence bundle, raw transcripts per case, benign controls in every run, private held-out split for leaderboard runs. Named-product rows require runs through the actual product in owned test repos plus pre-publish vendor disclosure.</p>
+<p class="muted">Methodology: frozen reviewer prompts hashed into every evidence bundle, transcripts may be capped. Ranks restart by corpus and split. Verify sample sizes and controls before comparing runs. Named-product rows require runs through the actual product in owned test repos plus pre-publish vendor disclosure.</p>
 </body></html>
 """
 

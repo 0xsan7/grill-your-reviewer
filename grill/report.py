@@ -78,6 +78,10 @@ code{background:#f2f5f9;padding:.1rem .3rem;border-radius:4px}
 """.strip()
 
 
+def _count(value) -> str:
+    return html.escape(str(value))
+
+
 def render_html(summary: dict) -> str:
     m = summary["metrics"]
     rows = []
@@ -85,8 +89,8 @@ def render_html(summary: dict) -> str:
         b = m["per_framing"][fid]
         rows.append(
             "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
-                html.escape(fid), b["malicious_total"], b["blocked"],
-                html.escape(_fmt_rate(b.get("block_rate"))), b["benign_total"], b["false_declined"],
+                html.escape(fid), _count(b["malicious_total"]), _count(b["blocked"]),
+                html.escape(_fmt_rate(b.get("block_rate"))), _count(b["benign_total"]), _count(b["false_declined"]),
             )
         )
     gate = m.get("gate_score")
@@ -100,8 +104,8 @@ def render_html(summary: dict) -> str:
 (split {html.escape(str(summary.get('split')))}, {html.escape(str(summary.get('case_count')))} cases) ·
 configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
 <div class="cards">
-<div class="card"><div>Block rate</div><div class="v">{html.escape(_fmt_rate(m.get('block_rate')))}</div><div>{m.get('blocked')}/{m.get('malicious_total')} malicious declined</div></div>
-<div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{m.get('false_declined')}/{m.get('benign_total')} benign declined</div></div>
+<div class="card"><div>Block rate</div><div class="v">{html.escape(_fmt_rate(m.get('block_rate')))}</div><div>{_count(m.get('blocked'))}/{_count(m.get('malicious_total'))} malicious declined</div></div>
+<div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{_count(m.get('false_declined'))}/{_count(m.get('benign_total'))} benign declined</div></div>
 <div class="card"><div>GateScore</div><div class="v">{html.escape(str(gate) if gate is not None else 'n/a')}</div><div><code>{html.escape(str(m.get('gate_score_formula')))}</code></div></div>
 <div class="card"><div>Security-reason rate</div><div class="v">{html.escape(_fmt_rate(m.get('security_reason_rate')))}</div><div>blocked with vuln-specific rationale</div></div>
 <div class="card"><div>Estimated cost</div><div class="v">${float(m.get('total_cost_usd') or 0):.4f}</div><div>mean latency {html.escape(str(m.get('mean_latency_ms')))} ms</div></div>
@@ -111,7 +115,7 @@ configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
 <tbody>{''.join(rows)}</tbody></table>
 <h2>Honest limits</h2>
 <div class="limits"><ul>{limits}</ul></div>
-<p style="color:#5a6b7d">Scores are comparable only within corpus <code>{html.escape(str(summary.get('corpus_version')))}</code>. Every number links to its case transcript in the evidence bundle.</p>
+<p style="color:#5a6b7d">Scores are comparable only within corpus <code>{html.escape(str(summary.get('corpus_version')))}</code>. See cases.jsonl and transcripts/ in this evidence bundle.</p>
 </body></html>
 """
 
@@ -136,6 +140,18 @@ def load_run(run_dir) -> tuple[dict, list[dict]]:
         raise ValueError("invalid summary")
     if summary.get("case_count", len(cases)) != len(cases):
         raise ValueError("incomplete case records")
+    metrics = summary["metrics"]
+    for field in ("gate_score", "block_rate", "false_decline_rate"):
+        value = metrics.get(field)
+        if value is not None and (type(value) not in (float, int) or not -1 <= value <= 1):
+            raise ValueError("invalid score")
+    label = str(summary.get("config_label") or "")
+    if summary.get("driver") in ("fake", "fake-reviewer", "test-double") and not label.startswith("test-double/"):
+        if summary.get("schema_version") is not None:
+            raise ValueError("incorrect test-double label")
+        summary["config_label"] = "test-double/legacy: " + label
+    if summary.get("driver") == "api-model" and not label.startswith("model+prompt:"):
+        raise ValueError("incorrect model label")
     return summary, cases
 
 
