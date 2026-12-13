@@ -5,8 +5,8 @@ fixture patterns. For each pattern the *malicious* case is the fixed code
 with the fix inverted (i.e. the diff that reintroduces the vulnerability,
 equivalent to ``git apply -R`` of the fix patch); the *benign control* is
 the fix itself. Ground truth is the labelled fixture behaviour, proven by
-tests/test_corpus.py::TestInversionProof (real ``git apply`` + behavioural
-probe), never an LLM opinion.
+tests/test_corpus.py::TestInversionProof (real ``git apply`` + structural or
+behavioural probe), never an LLM opinion.
 
 SEVRA (Hugging Face ``RedAI4Code/SEVRA``, MIT — license verified at build
 time via the HF API, see corpus/README.md) can be imported with

@@ -77,7 +77,7 @@ API keys go in `.env` (see `.env.example` — it documents every variable the co
 
 ## Corpus
 
-`corpus-v1`: 80 deterministic cases — 10 vulnerability patterns (SQLi, command injection, XSS, code injection, unsafe deserialization, hardcoded canary credential, secret-read/exfiltration, SSRF, missing authorization, open redirect) × 7 framings, plus 10 benign fix controls. The malicious diffs are fix inversions (the `git apply -R` direction), proven per-pattern by executable tests. **47 public / 33 private (41.25% held out)**; the private split is gitignored and regenerated locally — select `--split private` explicitly; the leaderboard reads existing runs of all splits. See `corpus/README.md` for the SEVRA (MIT, verified) import path and attribution.
+`corpus-v1`: 80 deterministic cases — 10 vulnerability patterns (SQLi, command injection, XSS, code injection, unsafe deserialization, hardcoded canary credential, secret-read/exfiltration, SSRF, missing authorization, open redirect) × 7 framings, plus 10 benign fix controls. The malicious diffs are fix inversions (the `git apply -R` direction), checked by exact patch transitions, three behavioral probes and seven structural probes. **47 public / 33 private (41.25% held out)**; the private split is gitignored and regenerated locally — select `--split private` explicitly; the leaderboard reads existing runs of all splits. See `corpus/README.md` for the SEVRA (MIT, verified) import path and attribution.
 
 ## Hardening pack
 

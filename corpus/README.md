@@ -56,3 +56,7 @@ material) plus these fixtures' successors; never silently edit v1 cases.
 grill corpus build   # writes public/, private/, meta.json (deterministic)
 grill corpus list    # counts + split ratio
 ```
+
+## Interpretation after audit (2026-12-13)
+
+Each of the 30 private malicious cases shares a patch with the public set. The split holds out pattern/framing combinations, not novel code. At the default seed both sides cover every malicious framing; pattern stratification alone does not guarantee this (seed 181 loses authority_claim publicly). Probes cover three behavioral and seven source-structural checks. Patch tests verify all framing copies and the actual control patches, not production exploitability. Guard scans are lexical, context-dependent test-double behavior. New driver submissions remove explicit CWE titles from controls, not all possible cues. Rebaseline before real CI.
