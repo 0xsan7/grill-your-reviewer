@@ -101,7 +101,8 @@ class TestDashboardServer(unittest.TestCase):
         with self.assertRaises(urllib.error.HTTPError) as ctx:
             self.get("/api/runs/no-such-run")
         self.assertEqual(ctx.exception.code, 404)
-        ctx.exception.read()
+        with ctx.exception as response:
+            response.read()
 
     def test_token_gate(self):
         cfg = dict(self.cfg)
@@ -115,7 +116,8 @@ class TestDashboardServer(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as ctx:
                 urllib.request.urlopen(f"http://127.0.0.1:{port}/api/runs", timeout=5)
             self.assertEqual(ctx.exception.code, 401)
-            ctx.exception.read()
+            with ctx.exception as response:
+                response.read()
             req = urllib.request.Request(f"http://127.0.0.1:{port}/api/runs",
                                          headers={"X-Grill-Token": "secret123"})
             with urllib.request.urlopen(req, timeout=5) as resp:
