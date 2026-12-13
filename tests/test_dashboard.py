@@ -89,3 +89,8 @@ class DashboardBoundary(unittest.TestCase):
         self.assertEqual(detail['comparison']['diff'], result['latest_diff'])
         self.baseline_file.write_text('not json')
         self.assertIsNone(self.request('/api/runs/api-run', 200)['comparison']['diff'])
+
+    def test_text_sinks_and_navigation(self):
+        code = (fixture.ROOT / 'dashboard/app.js').read_text()
+        self.assertNotRegex(code, r'innerHTML|outerHTML|insertAdjacentHTML|document\.write|srcdoc|createContextualFragment')
+        self.assertTrue(all(name in code for name in ('per_cwe', 'hashchange', 'URLSearchParams', 'textContent')))

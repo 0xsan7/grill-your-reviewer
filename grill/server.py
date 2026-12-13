@@ -63,6 +63,7 @@ class _State:
 
 def _make_handler(state: _State):
     class Handler(BaseHTTPRequestHandler):
+        server: ThreadingHTTPServer
         server_version = "GrillYourReviewer/1.0"
 
         def log_message(self, fmt, *args):
@@ -194,6 +195,7 @@ def _make_handler(state: _State):
             files = {
                 "/": state.dashboard_dir / "index.html",
                 "/index.html": state.dashboard_dir / "index.html",
+                "/icon.svg": state.dashboard_dir / "icon.svg",
                 "/app.js": state.dashboard_dir / "app.js",
                 "/styles.css": state.dashboard_dir / "styles.css",
             }

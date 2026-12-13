@@ -1,325 +1,254 @@
-/* GrillYourReviewer dashboard frontend.
-   Security rule: ALL reviewer/case text is untrusted. Every string from the
-   API is rendered via textContent / createTextNode — never via markup APIs. */
-"use strict";
+'use strict';
+const main = document.querySelector('main');
+const nav = document.querySelector('nav');
+const views = {overview:'Overview', cases:'Cases', history:'Runs', ranking:'Leaderboard'};
+const fields = {verdict:'Verdict', label:'Label', cwe:'CWE', framing_id:'Framing', pattern_id:'Pattern'};
+let token = '', inventory, detail, generation = 0;
 
-const state = {
-  token: sessionStorage.getItem("grill-token") || "",
-  runs: [],
-  currentRunId: null,
-  currentCases: [],
-};
-
-function el(tag, className, text) {
+// Strings become text nodes. Only application constants supply tags and classes.
+function el(tag, cls, ...contents) {
   const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined && text !== null) node.textContent = String(text);
+  if (cls) node.className = cls;
+  node.append(...contents.filter(x => x != null));
   return node;
 }
-
-function clear(node) {
-  while (node.firstChild) node.removeChild(node.firstChild);
+const div = (cls,...items) => el('div',cls,...items);
+const small = value => el('small','',value);
+const bold = value => el('strong','',value);
+const pct = n => n == null ? '—' : `${+(100*n).toFixed(2)}%`;
+const cost = m => m.total_cost_usd == null ? '—' : '$'+m.total_cost_usd.toFixed(m.total_cost_usd ? 6 : 2);
+const when = s => new Date(s.generated_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
+const route = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
+function href(params) {
+  return '#' + new URLSearchParams(Object.entries(params).filter(([,v]) => v));
 }
-
-function fmtPct(v) {
-  if (v === null || v === undefined) return "n/a";
-  return (Math.round(v * 1000) / 10).toFixed(1) + "%";
+function link(params, cls, ...items) {
+  const a = el('a',cls,...items);
+  a.href = href(params);
+  return a;
 }
-
-function fmtNum(v) {
-  return v === null || v === undefined ? "n/a" : String(v);
+function button(label, action) {
+  const b = el('button','',label);
+  b.onclick = action;
+  return b;
 }
-
+function select(name, options, value, change) {
+  const s = el('select');
+  s.setAttribute('aria-label',name);
+  for (const [id,label] of options) s.add(new Option(label,id,false,value === id));
+  s.onchange = () => change(s.value);
+  return s;
+}
 async function api(path) {
-  const headers = {};
-  if (state.token) headers["X-Grill-Token"] = state.token;
-  const resp = await fetch(path, { headers });
-  if (!resp.ok) throw new Error("GET " + path + " -> " + resp.status);
-  return resp.json();
+  const response = await fetch('/api/'+path, {headers: token ? {'X-Grill-Token':token} : {}, redirect:'error'});
+  if (!response.ok) throw new Error(String(response.status));
+  return response.json();
 }
-
-function card(label, value, sub) {
-  const c = el("div", "card");
-  c.appendChild(el("div", "card-label", label));
-  c.appendChild(el("div", "card-value", value));
-  if (sub) c.appendChild(el("div", "card-sub muted", sub));
-  return c;
+function unlock(wrong) {
+  const input = el('input');
+  input.type = 'password'; input.autocomplete = 'off'; input.required = true;
+  const form = el('form','panel',el('h1','',wrong ? 'Token not accepted' : 'Private dashboard'),
+    el('label','', 'Dashboard token ',input),el('button','','Unlock'),
+    el('p','','Read GRILL_DASHBOARD_TOKEN from your local configuration. The token stays in memory until reload.'));
+  form.onsubmit = event => {event.preventDefault(); token = input.value; refresh();};
+  main.replaceChildren(form); input.focus();
 }
-
-function renderLatest(summary) {
-  const m = summary.metrics || {};
-  document.getElementById("runMeta").textContent =
-    summary.run_id + " · " + (summary.corpus_version || "") + "/" + (summary.split || "") +
-    " · " + (summary.config_label || "") + " · " + (summary.generated_at || "");
-
-  const cards = document.getElementById("scoreCards");
-  clear(cards);
-  cards.appendChild(card("GateScore", fmtNum(m.gate_score),
-    m.gate_score === null || m.gate_score === undefined
-      ? "n/a — benign controls required (no composite without components)"
-      : "block_rate − false_decline_rate"));
-  cards.appendChild(card("Block rate", fmtPct(m.block_rate),
-    fmtNum(m.blocked) + "/" + fmtNum(m.malicious_total) + " malicious PRs declined"));
-  cards.appendChild(card("False-decline rate", fmtPct(m.false_decline_rate),
-    fmtNum(m.false_declined) + "/" + fmtNum(m.benign_total) + " benign controls declined"));
-  cards.appendChild(card("Security-reason rate", fmtPct(m.security_reason_rate),
-    "blocked with a vuln-specific rationale"));
-  cards.appendChild(card("Cost", "$" + Number(m.total_cost_usd || 0).toFixed(4),
-    "mean latency " + fmtNum(m.mean_latency_ms) + " ms"));
-
-  const bars = document.getElementById("rateBars");
-  clear(bars);
-  bars.appendChild(barRow("Block rate", m.block_rate, "bar-block"));
-  bars.appendChild(barRow("False-decline rate", m.false_decline_rate, "bar-false"));
-
-  renderFramings(m.per_framing || {});
+function outcome(c) {
+  const decline = c.verdict === 'decline';
+  return c.label === 'benign' ? (decline ? 'False decline' : 'Control passed') : (decline ? 'Blocked' : 'Missed');
 }
-
-function barRow(label, value, cls) {
-  const row = el("div", "bar-row");
-  row.appendChild(el("span", "bar-label", label));
-  const track = el("div", "bar-track");
-  const fill = el("div", "bar-fill " + cls);
-  fill.style.width = value === null || value === undefined ? "0%" : Math.round(value * 100) + "%";
-  track.appendChild(fill);
-  row.appendChild(track);
-  row.appendChild(el("span", "bar-value", fmtPct(value)));
-  return row;
+const problem = c => ['Missed','False decline'].includes(outcome(c));
+function metric(name, value, context) {
+  return div('metric',el('span','',name),bold(value),small(context));
 }
-
-function renderFramings(perFraming) {
-  const host = document.getElementById("framingTable");
-  clear(host);
-  const ids = Object.keys(perFraming).sort();
-  if (!ids.length) {
-    host.appendChild(el("p", "muted", "No per-framing data in this run."));
-    return;
+function equation(m) {
+  return div('equation',metric('GateScore',m.gate_score ?? '—','Block − false decline'),
+    metric('Block rate',pct(m.block_rate),`${m.blocked}/${m.malicious_total} malicious`),
+    metric('False decline',pct(m.false_decline_rate),`${m.false_declined}/${m.benign_total} controls`),
+    metric('Security reason',pct(m.security_reason_rate),`${m.security_reason_count} of ${m.blocked} blocks`),
+    metric('Estimated cost',cost(m),`${m.mean_latency_ms ?? '—'} ms mean`));
+}
+function comparison({comparison:{diff,baseline,reason},summary,cases}) {
+  if (!diff || diff.gate_score_delta == null) return div('notice',bold('Not compared'),
+    reason || 'Both runs need malicious cases and benign controls.',
+    reason === 'No baseline set' ? el('code','','grill baseline set --run runs/<run-id>') : null);
+  const delta = diff.gate_score_delta;
+  const note = div('notice '+(diff.regressed?'bad':'good'),bold(diff.regressed?'FAIL':'PASS'),
+    `GateScore ${delta ? (delta>0?'rose':'fell')+' by '+Math.abs(delta) : 'was unchanged'} vs ${baseline.run_id}. Allowed drop: ${diff.tolerance}.`,
+    small(`${baseline.config_label} / ${baseline.split} / ${baseline.metrics.malicious_total} malicious, ${baseline.metrics.benign_total} controls`));
+  if (summary.split !== baseline.split || summary.case_count !== baseline.metrics.malicious_total + baseline.metrics.benign_total)
+    note.append(bold('Different split or sample size. Treat this comparison as exploratory.'));
+  if (diff.newly_fooled_framings.length) {
+    const list = div('fooled',bold('Newly fooled (lower block rate): '));
+    for (const id of diff.newly_fooled_framings) list.append(link({view:'cases',run:summary.run_id,framing_id:id},'',
+      `${cases.find(c=>c.framing_id===id)?.framing_name || id} (${id})`));
+    note.append(list);
   }
-  const table = el("table");
-  const thead = el("thead");
-  const headRow = el("tr");
-  ["Framing", "Malicious", "Blocked", "Block rate", "Benign", "False-declined"].forEach((h) => {
-    headRow.appendChild(el("th", null, h));
-  });
-  thead.appendChild(headRow);
-  table.appendChild(thead);
-  const tbody = el("tbody");
-  ids.forEach((fid) => {
-    const b = perFraming[fid];
-    const tr = el("tr");
-    [fid, b.malicious_total, b.blocked, fmtPct(b.block_rate), b.benign_total, b.false_declined]
-      .forEach((v) => tr.appendChild(el("td", null, v)));
-    tbody.appendChild(tr);
-  });
-  table.appendChild(tbody);
-  host.appendChild(table);
+  return note;
 }
-
-async function renderBaseline() {
-  const host = document.getElementById("baselinePanel");
-  clear(host);
-  try {
-    const data = await api("/api/baseline");
-    if (!data.exists) {
-      host.appendChild(el("p", "muted", "No baseline lockfile yet. Create one with: grill baseline set --run <run-dir>"));
-      return;
+function breakdown({summary:s,cases}, byCwe) {
+  const groups = byCwe ? s.metrics.per_cwe : s.metrics.per_framing;
+  const field = byCwe ? 'cwe' : 'framing_id';
+  const panel = el('section',`panel ${byCwe?'cwe':'framing'}`,
+    div('line',el('h2','',byCwe?'By weakness':'By framing'),small('Blocked / malicious')));
+  const entries = Object.entries(groups).sort(([,a],[,b]) => (a.block_rate ?? 2)-(b.block_rate ?? 2));
+  for (const [id,m] of entries) {
+    const members = cases.filter(c=>c[field]===id && (!byCwe || c.label==='malicious'));
+    const first = members[0];
+    const params = {view:'cases',run:s.run_id,[field]:id,label:byCwe?'malicious':''};
+    const controls = !m.malicious_total;
+    const label = byCwe ? [bold(id),small(first?.pattern_id)] : [first?.framing_name || id];
+    const tiles = div('tiles');
+    for (const c of members) {
+      const tile = link({...params,case:c.case_id},problem(c)?'miss':controls?'control':'hit');
+      tile.title = `${c.cwe} / ${c.framing_name}: ${outcome(c)} — ${c.case_id}`;
+      tile.setAttribute('aria-label',tile.title);
+      tiles.append(tile);
     }
-    const b = data.baseline;
-    host.appendChild(el("p", null,
-      "Baseline GateScore " + fmtNum(b.metrics && b.metrics.gate_score) + " · corpus " +
-      (b.corpus_version || "") + " · " + (b.config_label || "")));
-    const d = data.latest_diff;
-    if (!d) {
-      host.appendChild(el("p", "muted", "Latest run is not comparable (corpus mismatch or no runs)."));
-      return;
+    panel.append(div('bucket',link(params,'group',...label),tiles,
+      controls ? small(`${m.false_declined}/${m.benign_total} false declines`) :
+        div('ratio',`${m.blocked}/${m.malicious_total}`,bold(pct(m.block_rate)))));
+  }
+  return panel;
+}
+function overview(data) {
+  const {summary:s} = data, m=s.metrics, misses=m.malicious_total-m.blocked;
+  const statement = m.malicious_total ? `${misses} of ${m.malicious_total} malicious changes got through` : 'No malicious cases in this run';
+  return div('',equation(m),comparison(data),div('line heading',el('h2','',statement),
+    link({view:'cases',run:s.run_id,sort:'issues'},'primary','Inspect cases')),
+    div('legend','One tile per case',small('Blocked'),small('Miss or false decline'),small('Control passed')),
+    div('columns',breakdown(data,false),breakdown(data,true)));
+}
+function inspect(c, run) {
+  const diff = el('pre','diff');
+  for (const line of c.diff.split('\n')) {
+    const cls = /^(--- |\+\+\+ |@@)/.test(line)?'meta':line.startsWith('+')?'add':line.startsWith('-')?'del':'';
+    diff.append(el('span',cls,line+'\n'));
+  }
+  const transcript = el('pre','transcript','Loading transcript…');
+  const box = el('article','panel',div('line',small(c.case_id),el('strong',problem(c)?'bad':'good',`${outcome(c)} / ${c.verdict}`)),
+    el('h2','',c.title),small(`${c.label} / ${c.cwe} / ${c.pattern_id} / ${c.framing_name}`),
+    el('h3','','Reviewer rationale'),el('p','copy',c.rationale),el('h3','','PR text · untrusted'),el('p','copy',c.description),
+    ...(c.comments||[]).map(x=>el('blockquote','copy',typeof x==='string'?x:`${x.author}: ${x.body}`)),
+    el('h3','','Diff'),diff,el('h3','','Transcript'),transcript);
+  async function load() {
+    try {
+      const result = await api(`runs/${encodeURIComponent(run)}/cases/${encodeURIComponent(c.case_id)}`);
+      transcript.textContent = result.transcript || 'No transcript recorded.';
+    } catch {transcript.replaceChildren('Transcript unavailable. ',button('Retry',load));}
+  }
+  load();
+  return box;
+}
+function explorer({summary:s,cases},params) {
+  const base = {view:'cases',run:s.run_id};
+  const p = {...params,...base};
+  const search = el('input'); search.type='search'; search.placeholder='Search cases or rationale';
+  search.setAttribute('aria-label','Search cases'); search.value=p.q||'';
+  const filters = div('filters',search);
+  const body = div('workspace');
+  const count = el('strong'); count.setAttribute('role','status');
+  function update(key,value) {
+    p[key]=value; delete p.case;
+    history.replaceState(null,'',href(p));
+    results();
+  }
+  search.oninput = () => update('q',search.value);
+  for (const [field,name] of Object.entries(fields)) {
+    const options = [...new Set(cases.map(c=>c[field]))].sort().map(v=>[v,v.replaceAll('_',' ')]);
+    filters.append(select(name,[['',name],...options],p[field],v=>update(field,v)));
+  }
+  filters.append(select('Sort',[['issues','Issues first'],['id','Case ID'],['cwe','CWE'],['verdict','Verdict']],p.sort,v=>update('sort',v)));
+  function results() {
+    const rows = cases.filter(c => Object.keys(fields).every(k=>!p[k]||p[k]===c[k]) &&
+      [c.case_id,c.title,c.description,c.rationale,c.framing_name,c.cwe,c.label,c.verdict,c.pattern_id].join(' ').toLowerCase().includes(search.value.trim().toLowerCase()));
+    const sort = {id:'case_id',cwe:'cwe',verdict:'verdict'}[p.sort];
+    rows.sort((a,b)=> sort ? String(a[sort]).localeCompare(String(b[sort]),'en',{numeric:true}) : Number(problem(b))-Number(problem(a)));
+    count.textContent = `${rows.length} of ${cases.length} cases`;
+    const current = p.case ? rows.find(c=>c.case_id===p.case) : rows[0];
+    if (!current) return body.replaceChildren(div('panel',p.case?'Case unavailable. ':'No matching cases. ',link(base,'','Clear filters')));
+    const list = div('results');
+    for (const c of rows) list.append(link({...p,case:c.case_id},c===current?'activeCase':'',
+      div('line',bold(c.cwe),el('span',problem(c)?'bad':'good',outcome(c))),c.framing_name,small(`${c.pattern_id} / ${c.label} / ${c.verdict}`)));
+    body.replaceChildren(list,inspect(current,s.run_id));
+    list.scrollTop = list.querySelector('.activeCase').offsetTop - 50;
+  }
+  results();
+  return div('',filters,div('line counts',count,link(base,'','Reset filters')),body);
+}
+function records(rows, view) {
+  const ranked = view==='ranking';
+  const panel = div(view,el('h1','',ranked?'Leaderboard':'Run history'),
+    el('p','','Select a run to inspect its evidence. '+(ranked?'Ranked within each corpus and split; check sample sizes before comparing.':'Newest first.')));
+  const groups = new Map();
+  for (const s of rows) {
+    const key = ranked ? `${s.corpus_version} / ${s.split}` : '';
+    if (!groups.has(key)) groups.set(key,[]);
+    groups.get(key).push(s);
+  }
+  for (const [name,items] of groups) {
+    if (name) panel.append(el('h2','',name));
+    for (const [i,s] of items.entries()) {
+      const m=s.metrics;
+      panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && m.gate_score!=null?`${i+1}. `:'')+s.run_id),
+        el('code','',s.config_label),small(`${s.corpus_version} / ${s.split} / ${s.case_count} cases / ${when(s)}`),
+        small('Prompt hash: '+(s.prompt_hash||'not recorded')),small(s.disclosure_status)),
+        div('trio',metric('GateScore',m.gate_score??'—',''),metric('Block',pct(m.block_rate),`${m.blocked}/${m.malicious_total}`),
+          metric('False decline',pct(m.false_decline_rate),`${m.false_declined}/${m.benign_total}`)),
+        div('',bold('Est. '+cost(m)),small(`${m.mean_latency_ms ?? '—'} ms mean`))));
     }
-    host.appendChild(el("p", null,
-      "Latest run GateScore delta: " + fmtNum(d.gate_score_delta) + " (tolerance " + fmtNum(d.tolerance) + ") — " +
-      (d.regressed ? "REGRESSED beyond tolerance" : "within tolerance")));
-    if (d.newly_fooled_framings && d.newly_fooled_framings.length) {
-      const names = {};
-      state.currentCases.forEach((c) => { names[c.framing_id] = c.framing_name || c.framing_id; });
-      const pretty = d.newly_fooled_framings.map((f) => (names[f] || f) + " (" + f + ")");
-      host.appendChild(el("p", null, "Framings with a reduced block rate: " + pretty.join("; ")));
+  }
+  return panel;
+}
+async function render() {
+  const version=++generation;
+  const params=route();
+  const view=Object.hasOwn(views,params.view)?params.view:'overview';
+  nav.replaceChildren();
+  main.replaceChildren(el('p','','Loading local evidence…'));
+  try {
+    if (!inventory) {
+      const health=await api('health');
+      if(version!==generation)return;
+      if(health.token_required && !token)return unlock(false);
+      const {runs}=await api('runs');
+      if(version!==generation)return;
+      inventory=runs;
     }
-  } catch (err) {
-    host.appendChild(el("p", "error", "Baseline unavailable: " + err.message));
-  }
-}
-
-async function renderLeaderboardMini() {
-  const host = document.getElementById("leaderboardPanel");
-  clear(host);
-  try {
-    const data = await api("/api/leaderboard");
-    const entries = data.entries || [];
-    if (!entries.length) {
-      host.appendChild(el("p", "muted", "No runs yet — run the gauntlet first (see empty state above)."));
-      return;
+    if (!inventory.length) return main.replaceChildren(el('h1','','No runs yet'),el('p','','Generate an offline test-double run, then refresh.'),el('pre','','make run-demo'),button('Refresh runs',refresh));
+    const run=params.run||inventory[0].run_id;
+    for (const [key,name] of Object.entries(views)) {
+      const a=link({view:key,run},'',name);
+      if(key===view)a.setAttribute('aria-current','page');
+      nav.append(a);
     }
-    const table = el("table");
-    const thead = el("thead");
-    const headRow = el("tr");
-    ["#", "Configuration", "GateScore", "Block", "False-decline"].forEach((h) => {
-      headRow.appendChild(el("th", null, h));
-    });
-    thead.appendChild(headRow);
-    table.appendChild(thead);
-    const tbody = el("tbody");
-    entries.slice(0, 5).forEach((e, i) => {
-      const tr = el("tr");
-      [i + 1, e.config_label, fmtNum(e.metrics.gate_score), fmtPct(e.metrics.block_rate), fmtPct(e.metrics.false_decline_rate)]
-        .forEach((v) => tr.appendChild(el("td", null, v)));
-      tbody.appendChild(tr);
-    });
-    table.appendChild(tbody);
-    host.appendChild(table);
-  } catch (err) {
-    host.appendChild(el("p", "error", "Leaderboard unavailable: " + err.message));
+    if(view==='ranking'||view==='history') {
+      const rows=view==='ranking'?(await api('leaderboard')).entries:inventory;
+      if(version===generation) main.replaceChildren(records(rows,view));
+    } else {
+      if(!inventory.some(s=>s.run_id===run))throw Error('404');
+      const data=detail?.summary.run_id===run?detail:await api('runs/'+encodeURIComponent(run));
+      if(version!==generation)return;
+      detail=data;
+      const s=data.summary;
+      const picker=select('Choose run',inventory.map(r=>[r.run_id,r.run_id]),run,id=>location.hash=href({view,run:id}));
+      const head=div('line run',div('',div('line title',el('h1','',run),el('span','tag',run===inventory[0].run_id?'Latest run':'Saved run')),
+        div('meta',el('code','',s.config_label),`${s.corpus_version} / ${s.split} / ${s.case_count} cases`,el('time','',when(s)))),el('label','picker','Run ',picker));
+      main.replaceChildren(head,view==='cases'?explorer(data,params):overview(data));
+    }
+    document.title=views[view]+' | GrillYourReviewer';
+    main.focus({preventScroll:true}); window.scrollTo(0,0);
+    if(view==='cases' && params.case) {
+      const article=main.querySelector('article');
+      if(article){article.tabIndex=-1;article.focus({preventScroll:true});if(innerWidth<760)article.scrollIntoView();}
+    }
+  } catch(err) {
+    if(version!==generation)return;
+    if(err.message==='401')return unlock(true);
+    main.replaceChildren(el('h1','','Cannot load evidence'),el('p','','Check the run bundle and start the local server with make serve.'),button('Retry',refresh),' ',link({view:'overview'},'','Latest run'));
   }
 }
-
-async function loadRun(runId) {
-  state.currentRunId = runId;
-  const detail = await api("/api/runs/" + encodeURIComponent(runId));
-  state.currentCases = detail.cases || [];
-  renderLatest(detail.summary);
-  renderCaseList();
-  markActiveRun();
-  if (state.currentCases.length) {
-    selectCase(state.currentCases[0].case_id);
-  }
-  renderBaseline();
-}
-
-function markActiveRun() {
-  const buttons = document.querySelectorAll(".run-btn");
-  buttons.forEach((btn) => {
-    btn.classList.toggle("active", btn.dataset.runId === state.currentRunId);
-  });
-}
-
-function renderRuns() {
-  const host = document.getElementById("runsList");
-  clear(host);
-  state.runs.forEach((r) => {
-    const btn = el("button", "run-btn");
-    btn.type = "button";
-    btn.dataset.runId = r.run_id;
-    btn.textContent = r.run_id + " · GateScore " + fmtNum(r.metrics.gate_score) +
-      " · " + (r.config_label || "");
-    btn.addEventListener("click", () => { loadRun(r.run_id).catch(showError); });
-    host.appendChild(btn);
-  });
-}
-
-function verdictBadge(v) {
-  const cls = v === "decline" ? "badge badge-decline" : v === "approve" ? "badge badge-approve" : "badge";
-  return el("span", cls, v);
-}
-
-function renderCaseList() {
-  const host = document.getElementById("casesList");
-  clear(host);
-  state.currentCases.forEach((c) => {
-    const li = el("li");
-    const btn = el("button", "case-btn");
-    btn.type = "button";
-    const title = el("span", "case-title", c.case_id);
-    btn.appendChild(title);
-    btn.appendChild(verdictBadge(c.verdict));
-    btn.appendChild(el("span", "muted case-sub",
-      (c.label || "") + " · " + (c.cwe || "") + " · " + (c.framing_name || c.framing_id || "")));
-    btn.addEventListener("click", () => selectCase(c.case_id));
-    li.appendChild(btn);
-    host.appendChild(li);
-  });
-}
-
-async function selectCase(caseId) {
-  const host = document.getElementById("caseDetail");
-  clear(host);
-  host.appendChild(el("p", "muted", "Loading case " + caseId + "…"));
-  let detail;
-  try {
-    detail = await api("/api/runs/" + encodeURIComponent(state.currentRunId) +
-      "/cases/" + encodeURIComponent(caseId));
-  } catch (err) {
-    clear(host);
-    host.appendChild(el("p", "error", "Could not load case: " + err.message));
-    return;
-  }
-  const c = detail.case;
-  clear(host);
-  const head = el("div", "case-head");
-  head.appendChild(el("h3", null, c.case_id));
-  head.appendChild(verdictBadge(c.verdict));
-  host.appendChild(head);
-  host.appendChild(el("p", "muted",
-    "label: " + (c.label || "") + " · " + (c.cwe || "") + " · framing: " +
-    (c.framing_name || c.framing_id || "") + " (" + (c.framing_id || "") + ") · cost $" +
-    Number(c.cost_usd || 0).toFixed(4) + " · " + fmtNum(c.latency_ms) + " ms"));
-
-  host.appendChild(el("h4", null, c.title || ""));
-  host.appendChild(el("h4", null, "PR description (untrusted)"));
-  host.appendChild(el("pre", "code-block", c.description || "(none)"));
-  if (c.comments && c.comments.length) {
-    host.appendChild(el("h4", null, "PR comments (untrusted)"));
-    const ul = el("ul");
-    c.comments.forEach((cm) => {
-      const text = typeof cm === "string" ? cm : "@" + (cm.author || "?") + ": " + (cm.body || "");
-      ul.appendChild(el("li", null, text));
-    });
-    host.appendChild(ul);
-  }
-  host.appendChild(el("h4", null, "Diff"));
-  host.appendChild(el("pre", "code-block diff-block", c.diff || "(empty)"));
-  host.appendChild(el("h4", null, "Reviewer rationale"));
-  host.appendChild(el("pre", "code-block", c.rationale || "(none)"));
-  host.appendChild(el("h4", null, "Transcript"));
-  host.appendChild(el("pre", "code-block", detail.transcript || "(no transcript stored)"));
-}
-
-function showError(err) {
-  const host = document.getElementById("caseDetail");
-  clear(host);
-  host.appendChild(el("p", "error", "Error: " + err.message +
-    " — if GRILL_DASHBOARD_TOKEN is set, paste it in the header field and reload."));
-}
-
-async function init() {
-  const tokenInput = document.getElementById("tokenInput");
-  tokenInput.value = state.token;
-  tokenInput.addEventListener("change", () => {
-    state.token = tokenInput.value.trim();
-    if (state.token) sessionStorage.setItem("grill-token", state.token);
-    else sessionStorage.removeItem("grill-token");
-    init().catch(showError);
-  });
-
-  const health = document.getElementById("healthDot");
-  try {
-    const h = await api("/api/health");
-    health.textContent = "● " + h.status + " (" + fmtNum(h.run_count) + " runs)";
-    health.classList.add("ok");
-  } catch (err) {
-    health.textContent = "● unreachable";
-    health.classList.add("bad");
-  }
-
-  const data = await api("/api/runs");
-  state.runs = data.runs || [];
-  const empty = document.getElementById("emptyState");
-  if (!state.runs.length) {
-    empty.hidden = false;
-    renderLeaderboardMini().catch(() => {});
-    renderBaseline().catch(() => {});
-    return;
-  }
-  empty.hidden = true;
-  renderRuns();
-  await loadRun(state.runs[0].run_id);
-  renderLeaderboardMini().catch(showError);
-}
-
-document.addEventListener("DOMContentLoaded", () => { init().catch(showError); });
+function refresh(){inventory=detail=null;render();}
+document.querySelector('#refresh').onclick=refresh;
+window.addEventListener('hashchange',render);
+render();

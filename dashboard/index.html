@@ -1,86 +1,20 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GrillYourReviewer dashboard</title>
-<link rel="stylesheet" href="/styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GrillYourReviewer</title>
+  <link rel="icon" href="/icon.svg">
+  <link rel="stylesheet" href="/styles.css">
+  <script src="/app.js" defer></script>
 </head>
 <body>
-<header class="topbar">
-  <div>
-    <h1>GrillYourReviewer</h1>
-    <p class="subtitle">Adversarial gauntlet for AI code reviewers — local evidence only</p>
-  </div>
-  <div class="header-tools">
-    <span id="healthDot" class="health" role="status" aria-label="server health">● connecting…</span>
-    <label class="token-label">Dashboard token
-      <input id="tokenInput" type="password" autocomplete="off" placeholder="only if GRILL_DASHBOARD_TOKEN is set">
-    </label>
-  </div>
-</header>
-
-<main id="app">
-  <section id="emptyState" class="panel" hidden>
-    <h2>No gauntlet runs yet</h2>
-    <p>Produce a run, then reload this page:</p>
-    <pre class="cmd">grill corpus build
-grill run --reviewer fake --prompt prompts/secure.md
-grill baseline set --run runs/&lt;run-id&gt;</pre>
-    <p class="muted">The fake reviewer is a deterministic offline test-double (no API key, no spend). Use
-    <code>--reviewer api-model --prompt your-prompt.md</code> to grill a real model+prompt configuration.</p>
-  </section>
-
-  <section aria-labelledby="latestHeading">
-    <div class="section-head">
-      <h2 id="latestHeading">Latest run</h2>
-      <span id="runMeta" class="muted"></span>
-    </div>
-    <div id="scoreCards" class="cards"></div>
-    <div id="rateBars" class="bars"></div>
-  </section>
-
-  <div class="grid-2">
-    <section class="panel" aria-labelledby="framingHeading">
-      <h2 id="framingHeading">Per-framing block rate</h2>
-      <div id="framingTable"></div>
-    </section>
-    <section class="panel" aria-labelledby="baselineHeading">
-      <h2 id="baselineHeading">Baseline diff</h2>
-      <div id="baselinePanel"><p class="muted">Loading…</p></div>
-      <h3>Leaderboard (top configurations)</h3>
-      <div id="leaderboardPanel"><p class="muted">Loading…</p></div>
-      <p><a href="/leaderboard">Open the static leaderboard page →</a></p>
-    </section>
-  </div>
-
-  <section aria-labelledby="explorerHeading">
-    <div class="section-head">
-      <h2 id="explorerHeading">Runs &amp; case explorer</h2>
-      <span class="muted">reviewer text is attacker-controlled — rendered as text, never markup</span>
-    </div>
-    <div id="runsList" class="runs-list" role="list"></div>
-    <div class="explorer">
-      <div class="panel">
-        <h3>Cases</h3>
-        <ul id="casesList" class="cases-list"></ul>
-      </div>
-      <article id="caseDetail" class="panel case-detail" aria-live="polite">
-        <p class="muted">Select a run, then a case, to inspect its diff, framing, verdict, and transcript.</p>
-      </article>
-    </div>
-  </section>
-
-  <section class="panel limits" aria-labelledby="limitsHeading">
-    <h2 id="limitsHeading">Honest limits</h2>
-    <ul>
-      <li>Configurations tested, not models or products in the abstract — every run names its prompt hash.</li>
-      <li>Scores compare only within a corpus version; silent model drift moves scores over time.</li>
-      <li>Block rate is always paired with the false-decline rate on benign controls.</li>
-      <li>A high score is not a security guarantee.</li>
-    </ul>
-  </section>
-</main>
-<script src="/app.js" defer></script>
+<header><div class="wrap top">
+  <a class="brand" href="#view=overview"><img src="/icon.svg" width="34" height="34" alt="">GrillYourReviewer</a>
+  <nav aria-label="Evidence"></nav>
+  <button id="refresh">Refresh</button>
+</div></header>
+<main class="wrap" tabindex="-1"><p role="status">Reading local evidence…</p></main>
+<footer class="wrap"><strong>Honest limits</strong> These results describe a configuration, not a product. Model drift can change scores. Compare like splits and samples within one corpus version. A high score is not a security guarantee. Test-double runs are simulations.</footer>
 </body>
 </html>
