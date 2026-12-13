@@ -27,23 +27,57 @@ async function click(selector) {
 }
 await check(`document.querySelector('#home h1')?.innerText.includes('AI reviewer') && document.querySelector('#home').offsetHeight>innerHeight*2`);
 await check(`document.querySelector('#cook').naturalWidth && !performance.getEntriesByType('resource').some(r=>!r.name.startsWith(location.origin+'/') || r.name.includes('/api/'))`);
+await check(`document.querySelector('#island')?.dataset.yaw`);
 await snap('home');
+await js(`document.querySelector('#island').focus()`);
+await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight'});
+await check(`Number(document.querySelector('#island').dataset.yaw)>.27`);
+await click('#island');await check(`document.querySelector('#pipNote')?.innerText.includes('Pip')`);
+await click('#island');
+const move=(x,y)=>send('Input.dispatchMouseEvent',{type:'mouseMoved',x,y});
+await move(75,260);await sleep(480);
+const angle=await js('Number(document.querySelector("#island").dataset.yaw)');
+await move(1230,390);await sleep(480);
+assert.ok(await js('Number(document.querySelector("#island").dataset.yaw)')-angle>0.3);
+await click('#clock');await check(`document.querySelector('.valley').dataset.sky==='1'`);
+await click('#clock');await snap('night');
+await click('#clock');await click('#motion');
+const still=await js('document.querySelector("#island").toDataURL()');
+await move(10,110);await sleep(300);
+assert.ok(await js('document.querySelector("#island").toDataURL()')===still);
+await click('#motion');
 await check(`document.querySelector('.resultsStory p').innerText.includes('three') && document.querySelectorAll('.chart meter').length===3`);
 assert.deepEqual(await js(`[...document.querySelectorAll('.chart meter')].map(m=>[m.value,m.max])`),[[0,40],[18,40],[40,40]]);
 await click('#home a[href="#try"]');
 await check(`Math.abs(document.querySelector('#try').getBoundingClientRect().top)<100`);
 await snap('play');
 for(const [index,expected] of ['block','allow','block'].entries()) {
+  await check(`document.querySelector('#chapter').dataset.sky==='${index}'`);
   await click('#try [data-answer="'+expected+'"]');
+  await check(`document.querySelectorAll('#marks .lit').length===${index+1}`);
   await check(`document.querySelector('#feedback').innerText.includes('Correct')`);
   if(index===2) await check(`document.querySelector('#feedback').innerText.includes('3 of 3') && document.querySelector('#try a[href="#view=cases"]').offsetWidth>0`);
   await click('#next');
 }
 await click('#try [data-answer="allow"]');
 await check(`document.querySelector('#feedback').innerText.includes('Block')`);
+await click('#next');
+for (const answer of ['block','allow']) {
+  await click('#try [data-answer="'+answer+'"]');
+  if(answer==='block') await click('#next');
+}
+await check(`document.querySelector('#plot').innerText.includes('pauses') && document.querySelectorAll('#marks .missed').length===3`);
+await snap('ending');await click('#next');
+await check(`!document.querySelector('#marks .missed, #marks .lit')`);
 await click('#home a[href="#start"]');
 await check(`Math.abs(document.querySelector('#start').getBoundingClientRect().top)<innerHeight && document.querySelector('#commands').textContent.includes('make run-demo')`);
-await snap('start');
+await js(`document.querySelector('.resultsStory').scrollIntoView()`);
+await check(`document.querySelectorAll('#lights i').length===47`);
+for(const [i,n] of [0,18,40].entries()){
+  await js(`document.querySelectorAll('.chartRow button')[${i}].focus()`);
+  await check(`document.querySelectorAll('#lights .caught').length===${n}`);
+}
+await snap('lights');await click('#home a[href="#start"]');await snap('start');
 await js(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value}}})`);
 await click('#copy');
 assert.equal(await js('window.copied'),'make test\nmake run-demo\nmake serve');

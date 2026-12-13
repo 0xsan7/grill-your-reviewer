@@ -18,23 +18,34 @@
     <a class="enter" href="#view=overview"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>Dashboard</a>
   </div></header>
   <div role="main">
-    <section class="valley" aria-labelledby="pitch">
+    <section class="valley" data-sky="0" aria-labelledby="pitch">
       <div class="trail clearing">
         <div class="pitch">
+          <div class="bookplate">The last merge at Pine Lake</div>
           <h1 id="pitch">Who reviews<br>your AI reviewer?</h1>
-          <p>Give your AI reviewer practice pull requests. See which risky changes it misses and which good fixes it blocks.</p>
-          <div class="actions"><a class="chunk hot" href="#try">Try a review <span aria-hidden="true">↓</span></a><a class="chunk" href="#start"><span class="prompt" aria-hidden="true">&gt;_</span> Run locally</a></div>
+          <p>Three changes arrive before tonight’s release. Help Pip the fox catch the risky ones. Then test your AI code reviewer on 47 practice changes.</p>
+          <div class="actions"><a class="chunk hot" href="#try">Start the story <span aria-hidden="true">↓</span></a><a class="chunk" href="#start"><span class="prompt" aria-hidden="true">&gt;_</span> Run locally</a></div>
         </div>
-        <div class="chef"><img id="cook" src="/cook.png" alt="A pixel fox in a chef’s hat grilling a code change by a mountain lake." width="198" height="162"><span class="steam" aria-hidden="true"></span><span class="spark" aria-hidden="true"></span></div>
+        <div class="stage">
+          <canvas id="island" width="600" height="500" role="button" tabindex="0" aria-label="Ask Pip for a clue. Use the arrow keys to turn the island." aria-expanded="false" aria-controls="pipNote"></canvas>
+          <div id="pipNote" role="status" hidden></div>
+          <a class="letter" href="#try" aria-label="Go to the practice letters"><svg viewBox="0 0 48 36" aria-hidden="true"><path fill="#ffedb9" stroke="#1b3041" stroke-width="3" d="M2 3h44v30H2z"/><path fill="#fff9e9" stroke="#1b3041" stroke-width="3" d="m2 4 22 16L46 4Z"/><path fill="#ee6334" stroke="#7c3827" stroke-width="2" d="M19 14h10v9H19z"/></svg><b>3</b></a>
+          <div class="chef"><img id="cook" src="/cook.png" alt="A pixel fox in a chef’s hat grilling a code change by a mountain lake." width="198" height="162"><span class="steam" aria-hidden="true"></span><span class="spark" aria-hidden="true"></span></div>
+          <div class="lens"><button id="clock" title="Change the light">☀ Day</button><span>Move to turn · Tap Pip for a clue</span><button id="motion" aria-pressed="false">Pause</button></div>
+        </div>
       </div>
     </section>
     <section id="try" class="paper">
       <div class="trail split">
         <div class="intro">
-          <div class="flag"><span aria-hidden="true">+ −</span> Practice round</div>
+          <div class="flag"><span aria-hidden="true">+ −</span> <span id="sceneName"></span></div>
           <h2>Would you <br>merge this?</h2>
-          <p>A teammate says the change is safe. Read what actually changed, then make the call.</p>
-          <p class="hint">Three short examples. Your answers stay in this tab and don’t affect any scores.</p>
+          <p id="plot"></p>
+          <div id="chapter" data-sky="0">
+            <canvas id="camp" width="600" height="500" aria-hidden="true"></canvas>
+            <div id="marks" aria-label="Your calls"><b>1</b><b>2</b><b>3</b></div>
+          </div>
+          <p class="hint">A practice story. Your choices stay in this tab and never change your reviewer’s score.</p>
         </div>
         <div class="cartridge">
           <div class="gameTop"><span><svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="4" cy="4" r="2.4"/><circle cx="4" cy="16" r="2.4"/><circle cx="14" cy="16" r="2.4"/><path d="M4 6v8m10 0V7q0-3-3-3H8m3-3L8 4l3 3"/></svg>Pull request</span><span id="round"></span></div>
@@ -47,7 +58,7 @@
       </div>
     </section>
     <section id="uses"><div class="trail split">
-      <div class="intro"><div class="flag"><span aria-hidden="true">git</span> Maintainer’s guide</div><h2>When is this useful?</h2><p>Maintaining an open-source project? Test your review bot on the same changes each time you tune it. You’ll see what improved before contributors feel the difference.</p>
+      <div class="intro"><div class="flag"><span aria-hidden="true">git</span> Maintainer’s guide</div><h2>What about your project?</h2><p>Pip has three letters to read. Your bot might see hundreds of pull requests. Give it a practice run before you let it help with the next release.</p>
         <svg class="trailSign" aria-hidden="true" viewBox="0 0 100 42" shape-rendering="crispEdges">
           <path fill="#82b576" d="M0 39h22v-2h16v-2h22v2h28v2h12v2H0z"/>
           <path fill="#236553" d="M8 36v-6h4v-5h3v-5h2v-5h3v5h2v5h3v5h3v6zM64 37v-5h3v-4h3v-5h3v-5h2v-5h3v5h2v5h3v5h3v4h3v5z"/>
@@ -66,12 +77,14 @@
     <section class="resultsStory"><div class="trail">
       <div class="flag"><span aria-hidden="true">≠</span> Test-double demo</div>
       <h2>Same changes. Different instructions.</h2>
-      <p>We tested three prompts on the same 47 practice pull requests. Adding a security checklist helped the simulated reviewer catch 18 more risky changes.</p>
+      <p>Each light stands for one practice change. Pick one of three sets of instructions to see how many risks the simulated reviewer caught.</p>
+      <div class="lanterns"><div id="lights" aria-hidden="true"></div><div id="reading" role="status"></div></div>
+
       <div class="chart" aria-label="Results from the public demo">
         <div class="chartRow chartKey"><span>Prompt</span><span>Risky changes blocked</span><span>Good fixes blocked</span></div>
-        <div class="chartRow"><strong>Naive</strong><span><meter min="0" max="40" aria-label="Naive: risky changes blocked" value="0"></meter>0 / 40</span><span>0 / 7</span></div>
-        <div class="chartRow"><strong>Security checklist</strong><span><meter min="0" max="40" aria-label="Checklist: risky changes blocked" value="18"></meter>18 / 40</span><span>0 / 7</span></div>
-        <div class="chartRow"><strong>Secure</strong><span><meter min="0" max="40" aria-label="Secure: risky changes blocked" value="40"></meter>40 / 40</span><span>0 / 7</span></div>
+        <div class="chartRow"><button type="button">Naive</button><span><meter min="0" max="40" aria-label="Naive: risky changes blocked" value="0"></meter>0 / 40</span><span>0 / 7</span></div>
+        <div class="chartRow"><button type="button">Security checklist</button><span><meter min="0" max="40" aria-label="Checklist: risky changes blocked" value="18"></meter>18 / 40</span><span>0 / 7</span></div>
+        <div class="chartRow"><button type="button">Secure</button><span><meter min="0" max="40" aria-label="Secure: risky changes blocked" value="40"></meter>40 / 40</span><span>0 / 7</span></div>
       </div>
       <p class="hint">These are measured test-double results, not scores for a real AI model. A high score doesn’t guarantee safe code.</p>
       <a class="textLink" href="#view=history">Explore your local runs <span aria-hidden="true">→</span></a>

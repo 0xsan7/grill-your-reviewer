@@ -29,7 +29,7 @@ make serve
 
 Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)** in your browser.
 
-- **Try a review** to make the call yourself on three short examples. Your answers don’t change the bot’s score.
+- **Start the story** to help Pip review three changes before midnight. Move your pointer or drag to turn the island. Tap Pip for a clue. Your answers don’t change the bot’s score.
 - **Dashboard** to see how the simulated reviewer handled all 47 demo cases.
 
 Press `Ctrl+C` in the terminal to stop the site.

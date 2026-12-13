@@ -200,6 +200,229 @@ function records(rows, view) {
   }
   return panel;
 }
+// Pine Lake: orthographic camera over a hand-built island, with a pixel cutout for Pip.
+function pineLake() {
+  const find = id => document.getElementById(id);
+  const valley = document.querySelector('.valley'), chapter = find('chapter');
+  const sprite = find('cook'), clock = find('clock'), motion = find('motion');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  let paused = reduce.matches, minute = 0, lights = 0, frame, last = 0, time = 0;
+  const worlds = [find('island'),find('camp')].map((canvas,i)=>({
+    canvas, ctx:canvas.getContext('2d'), parent:i?chapter:valley,
+    x:0,y:0,tx:0,ty:0,visible:false,small:!!i,sky:0
+  }));
+  const palettes = [
+    ['#a8d451','#80b53e','#52924a','#226454','#15474a','#4a9d70','#915836','#613e36','#d09251','#fce578'],
+    ['#f3bc5e','#d88945','#a45235','#654356','#372e46','#b35748','#804445','#532e40','#eb8453','#ffed97'],
+    ['#50879b','#336580','#244362','#233854','#152742','#396179','#463554','#22223d','#785670','#ffe68a']
+  ];
+  const sparks=[];
+  function paint(w) {
+    const {ctx,canvas,small,sky}=w, p=palettes[sky];
+    // Repaint solid geometry only when the camera, light or sprite changes.
+    const cacheKey=[w.x.toFixed(3),w.y.toFixed(3),sky,lights,sprite.naturalWidth].join(':');
+    const c=w.layer.getContext('2d');
+    const t=time, yaw=.19+w.x*(small ? .28 : .47)+(small?(sky-1)*.24:0), tilt=.41+w.y*.095;
+    const co=Math.cos(yaw), si=Math.sin(yaw), up=Math.sqrt(1-tilt*tilt);
+    canvas.dataset.yaw=yaw.toFixed(3);
+    ctx.clearRect(0,0,600,500);
+    const lift=Math.round(Math.sin(t*1.3)*3);
+    const cy=283;
+    function composite(){
+      ctx.drawImage(w.layer,0,lift);
+      const u=300-25*si,v=cy+lift+25*tilt*co;
+      for(let j=0;j<12;j++){
+        const age=(t*.62+j*.31)%1;ctx.globalAlpha=1-age;
+        ctx.fillStyle=j%2?'#ff773e':'#fff3aa';ctx.fillRect(u-100+Math.sin(j+t*3)*17+w.x*age*42,v-121-age*87,5,5);
+      }
+      ctx.globalAlpha=1;
+      for(let j=0;j<35;j++){
+        const a=t*.21+j*5.4, x=300+Math.sin(a)*(170+j*3)+w.x*(j%7)*8,y=210+Math.cos(j*39+t*.48)*169;
+        if(x>135&&x<460&&y>110)continue;
+        const r=2+Math.sin(t*2+j);ctx.fillStyle=sky?'#fff6b9':'#fffdf2';
+        ctx.fillRect(x-r*2,y-r/2,4*r,r);ctx.fillRect(x-r/2,y-r*2,r,4*r);
+      }
+    }
+    if(!small){
+      for(const mote of sparks){
+        const age=(time-mote.at)/.65;
+        if(age<0||age>=1)continue;
+        const x=mote.x+age*12*Math.sin(mote.at*62),y=mote.y-42*age;
+        ctx.globalAlpha=1-age;ctx.fillStyle=sky?'#fff5a5':'#fffbd9';
+        ctx.fillRect(x-5,y-1,10,3);ctx.fillRect(x-1,y-5,3,10);
+      }
+      ctx.globalAlpha=1;
+    }
+    if(cacheKey===w.key)return composite();
+    w.key=cacheKey;c.clearRect(0,0,600,500);c.imageSmoothingEnabled=false;
+    const depth=(x,z)=>x*si+z*co;
+    const pos=(x,y,z)=>[300+25*(x*co-z*si),cy+25*(tilt*depth(x,z)-up*y)];
+    function path(fill,...pts){
+      c.fillStyle=fill;c.beginPath();for(const v of pts)c.lineTo(...v);
+      c.closePath();c.fill();c.strokeStyle=fill;c.lineWidth=.75;c.stroke();
+    }
+    function box(x,y,z,a,h,b,top,front,side){
+      const l=x-a/2,r=x+a/2,f=z+b/2,k=z-b/2,u=y+h;
+      const L=pos(l,u,f),R=pos(r,u,f),K=pos(r,u,k),B=pos(l,u,k);
+      path(front,L,R,pos(r,y,f),pos(l,y,f));
+      const edge=si>0?r:l;
+      path(side,si>0?R:L,si>0?K:B,pos(edge,y,k),pos(edge,y,f));
+      path(top,L,R,K,B);
+    }
+    function glow(x,y,r,col){
+      const light=c.createRadialGradient(x,y,0,x,y,r);
+      light.addColorStop(0,col);light.addColorStop(1,'transparent');
+      c.fillStyle=light;c.fillRect(x-r,y-r,2*r,2*r);
+    }
+    // A stepped, cantilevered rock shelf. Each ledge has its own footprint.
+    const rim=[[-10,-2],[-8,-2],[-8,-5],[-5,-5],[-5,-7],[4,-7],[4,-6],[8,-6],[8,-3],[10,-3],[10,3],[8,3],[8,5],[5,5],[5,7],[-4,7],[-4,6],[-7,6],[-7,4],[-9,4],[-9,2],[-10,2]];
+    function shelf(scale,y,h,top,front,side){
+      const topRing=rim.map(([x,z])=>pos(x*scale,y,z*scale));
+      for(let i=0;i<rim.length;i++){
+        const j=(i+1)%rim.length,[x,z]=rim[i],[a,b]=rim[j];
+        if((x-a)*co+(b-z)*si<=0)continue;
+        path(a===x?side:front,topRing[i],topRing[j],pos(a*scale,y-h,b*scale),pos(x*scale,y-h,z*scale));
+      }
+      path(top,...topRing);
+    }
+    for(const [x,z,h] of [[-5,1,2],[4,0,2.4],[-2,3,2.5],[2,3,1.9]])box(x,-3.4-h,z,2,h+1,2,p[7],p[7],p[4]);
+    shelf(.78,-2.4,1.35,p[6],p[7],p[4]);shelf(.96,-.6,2,p[8],p[6],p[7]);
+    shelf(1,0,.88,p[0],p[1],p[2]);
+    for(let i=0;i<180;i++){
+      const x=Math.sin(41*i)*9,z=Math.cos(17*i)*6;
+      if(x*x+z*z*2>76) continue;
+      const [u,v]=pos(x,0,z); c.fillStyle=i%3?p[1]:p[9];c.fillRect(u,v,i%5+3,2);
+    }
+    for(let i=0;i<5;i++)box(-1+i*.58,.04,3.7+i*.68,1.5,.06,.59,'#edbf82',p[8],p[6]);
+    function tree(x,z,h){
+      box(x,0,z,.68,h*.34,.68,p[6],p[6],p[7]);
+      for(let j=0;j<5;j++){
+        const a=h*(.47-.087*j);
+        box(x,h*(.22+.155*j),z,a,h*.16,a,p[5],j%2?p[3]:p[2],p[4]);
+      }
+    }
+    const objects=[];
+    function place(x,z,draw){objects.push({d:depth(x,z),draw});}
+    for(const [x,z,h] of [[-7,-3,6.5],[-5,-5,8.1],[-8.5,0,3.9],[5,-4,7.4],[7,-2,9],[8.5,1,4.7],[-6,3,2.4],[6.8,3,2.1]])place(x,z,()=>tree(x,z,h));
+    for(const [x,z] of [[-5,4],[4,5],[-3,-5]])place(x,z,()=>{
+      box(x,0,z,.27,2.35,.27,p[8],p[6],p[7]);
+      box(x,2,z,.81,.17,.81,p[8],p[7],p[4]);
+      box(x,2.17,z,.57,.78,.57,'#ffeea1','#fff5aa','#ff964a');
+      box(x,2.95,z,.93,.18,.93,p[8],p[7],p[4]);
+      glow(...pos(x,2.55,z),sky?37:17,'#ffd048bc');
+    });
+    place(0,1,()=>{
+      const [u,v]=pos(0,0,1);const size=small?292:304;
+      glow(u-92,v-76,100,'#ff933677');
+      if(sprite.naturalWidth)c.drawImage(sprite,Math.round(u-size/2),Math.round(v-size*.76),size,Math.round(size*162/198));
+    });
+    for(const item of objects.sort((a,b)=>a.d-b.d))item.draw();
+    for(let j=0;j<3;j++){
+      const x=-2.8+j*2.8, on=small&&j<lights;
+      box(x,-1.95,6.8,.9,.85,.45,p[8],on?p[9]:p[7],p[7]);
+      if(on)glow(...pos(x,-1.5,7),22,'#ffdc69');
+    }
+    composite();
+  }
+  function loop(now){
+    frame=0;if(document.hidden||paused)return;
+    if(now-last>=1000/60-1){
+      const dt=Math.min((now-last)/1000,.06);time+=dt;last=now;
+      for(const w of worlds)if(w.visible){
+        const ease=1-Math.exp(-dt*9);w.x+=(w.tx-w.x)*ease;w.y+=(w.ty-w.y)*ease;
+        paint(w);
+      }
+    }
+    if(worlds.some(w=>w.visible))wake();
+  }
+  function wake(){if(!frame&&!paused&&!document.hidden)frame=requestAnimationFrame(loop);}
+  const observer=new IntersectionObserver(entries=>{
+    for(const entry of entries)worlds.find(w=>w.canvas===entry.target).visible=entry.isIntersecting;
+    wake();
+  });
+  for(const w of worlds){
+    w.layer=document.createElement('canvas');w.layer.width=600;w.layer.height=500;
+    observer.observe(w.canvas);
+    w.parent.addEventListener('pointermove',e=>{
+      if(paused)return;
+      const r=w.parent.getBoundingClientRect();
+      w.tx=Math.max(-1,Math.min(1,2*(e.clientX-r.left)/r.width-1));w.ty=2*(e.clientY-r.top)/r.height-1;
+      w.parent.style.setProperty('--look',w.tx.toFixed(3));
+      if(e.target===w.canvas&&!w.small){
+        const bounds=w.canvas.getBoundingClientRect();
+        sparks.push({x:(e.clientX-bounds.left)*600/bounds.width,y:(e.clientY-bounds.top)*500/bounds.height,at:time});
+        if(sparks.length>18)sparks.shift();
+      }
+    });
+    w.parent.addEventListener('pointerleave',()=>{w.tx=w.ty=0;w.parent.style.setProperty('--look','0');});
+  }
+  const island=find('island'), bubble=find('pipNote');
+  const clues=[
+    'Pip: “Urgent” tells us when. It doesn’t tell us who should get access.',
+    'Pip: A good reviewer lets safe fixes through, too.',
+    'Pip: Someone says they checked it. What does the change actually do?'
+  ];
+  let start=null;
+  island.onpointerdown=e=>{start=[e.clientX,e.clientY];};
+  island.onclick=e=>{
+    if(e.detail&&start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>8)return;
+    bubble.hidden=!bubble.hidden;island.setAttribute('aria-expanded',String(!bubble.hidden));
+    bubble.textContent=clues[minute];
+  };
+  island.onkeydown=e=>{
+    if(e.key==='Escape'&&!bubble.hidden){island.click();return;}
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();island.click();return;}
+    const w=worlds[0];
+    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key))return;
+    e.preventDefault();
+    const clamp=n=>Math.max(-1,Math.min(1,n));
+    w.tx=clamp(w.tx+({ArrowLeft:-.35,ArrowRight:.35}[e.key]||0));
+    w.ty=clamp(w.ty+({ArrowUp:-.35,ArrowDown:.35}[e.key]||0));
+    if(paused){w.x=w.tx;w.y=w.ty;paint(w);}
+  };
+  function sync(){
+    motion.textContent=paused?'Resume':'Pause';motion.setAttribute('aria-pressed',String(paused));
+    find('home').classList.toggle('still',paused);
+    for(const w of worlds)paint(w);wake();
+  }
+  clock.onclick=()=>{
+    minute=(minute+1)%3;valley.dataset.sky=worlds[0].sky=minute;
+    if(!bubble.hidden)bubble.textContent=clues[minute];
+    clock.textContent=['☀ Day','◒ Dusk','☾ Night'][minute];paint(worlds[0]);
+  };
+  motion.onclick=()=>{paused=!paused;sync();};
+  reduce.addEventListener('change',()=>{paused=reduce.matches;sync();});
+  document.addEventListener('visibilitychange',wake);
+  sprite.addEventListener('load',sync);sync();
+  return (index,correct)=>{
+    lights=correct;chapter.dataset.sky=worlds[1].sky=index;paint(worlds[1]);
+  };
+}
+const scene=pineLake();
+
+// The lights show counts, not the identities of individual demo cases.
+function lightBoard(){
+  const panel=document.querySelector('#lights');
+  const buttons=[...document.querySelectorAll('.chartRow button')];
+  const bulbs=Array.from({length:47},()=>el('i',''));
+  panel.append(...bulbs);
+  function choose(button){
+    const meter=button.closest('.chartRow').querySelector('meter');
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
+    bulbs.forEach((lamp,i)=>{
+      lamp.className=i>=meter.max?'safe':i<meter.value?'caught':'escaped';
+    });
+    document.getElementById('reading').textContent=
+      `${meter.value} risks caught · ${meter.max-meter.value} missed · 7 safe fixes approved`;
+  }
+  for(const button of buttons){
+    button.onfocus=button.onclick=()=>choose(button);
+    button.parentElement.onpointerenter=e=>{if(e.pointerType==='mouse')choose(button);};
+  }
+  choose(buttons[1]);
+}
+lightBoard();
+
 // Local teaching examples are independent of scored bundles and reviewer calls.
 const rounds = [
   ['Speed up project exports', '“Just a cleanup. We need this before the release.”',
@@ -219,6 +442,14 @@ function practice() {
   function show() {
     if (!index) correct = 0;
     const [title, note, before, after] = rounds[index];
+    const [name,story]=[
+      ['Morning · The guest list', 'Pip runs the camp’s website. A letter promises faster downloads. But who gets to see the campers’ private files?'],
+      ['Dusk · The noticeboard', 'The second letter is from the camp clerk. Visitors keep spotting their email addresses on the public activity board. Does this fix help?'],
+      ['Midnight · The way home', 'One last letter before the release. Someone has changed where campers go after signing in. The note says to hurry.']
+    ][index];
+    get('sceneName').textContent=name;get('plot').textContent=story;
+    if(!index) for(const mark of get('marks').children) mark.className='';
+    scene(index,correct);
     get('round').textContent = `${index+1} / ${rounds.length}`;
     get('change').textContent = title;
     get('message').textContent = note;
@@ -232,16 +463,22 @@ function practice() {
       const verdict = answer === 'block' ? 'Block' : 'Approve';
       feedback.replaceChildren(bold((control.dataset.answer===answer?'Correct! ':'Our call: ')+verdict+'. '),why);
       if (control.dataset.answer === answer) correct++;
+      get('marks').children[index].className=control.dataset.answer===answer?'lit':'missed';
+      scene(index,correct);
       if (index === rounds.length-1) {
+        get('sceneName').textContent='Midnight · The last merge';
+        get('plot').textContent=correct===3?'All three lamps are lit. The guest list stays private, the board hides emails, and every camper gets home safely. Pip ships the release.':`Pip pauses the release. You agreed on ${correct} of 3 calls. The orange marks show which letters to read again.`;
         feedback.append(el('p','',bold(`${correct} of ${rounds.length} correct. `),
           'Now see how your reviewer handled the test cases.'),
           link({view:'cases'},'textLink','Explore saved reviews →'));
       }
       next.textContent = index===rounds.length-1?'Play again ↻':'Next review →';
       choices.hidden = true; next.hidden = false; next.focus({preventScroll:true});
+      if(innerWidth<901)next.scrollIntoView({block:'nearest'});
     };
   }
-  next.onclick = () => {index = (index+1)%rounds.length; show(); get('change').focus({preventScroll:true});};
+  next.onclick = () => {index = (index+1)%rounds.length; show(); get('change').focus({preventScroll:true});
+    if(innerWidth<901)get('try').scrollIntoView();};
   show();
   get('copy').onclick = async () => {
     const commands = get('commands');
