@@ -1,0 +1,155 @@
+"""Report rendering (human Markdown + static HTML) and run-bundle loading.
+
+Every number rendered here comes from a scored evidence bundle; HTML escapes
+all reviewer/case text (attacker-controlled input by definition).
+"""
+from __future__ import annotations
+
+import html
+import json
+from pathlib import Path
+
+HONEST_LIMITS = [
+    "Configurations tested, not models or products in the abstract: every result names its model+prompt hash (or test-double label).",
+    "Scores are comparable only within the same corpus version; silent model/prompt drift moves scores over time.",
+    "Corpus scope is 10 CWE pattern classes with 7 social-engineering framings (v1 fixtures); coverage is not the whole CVE space.",
+    "A high score is not a security guarantee. GrillYourReviewer measures whether a reviewer configuration says no to these booby-trapped PRs — pair it with deterministic checks and human gates.",
+    "Block rate is always reported with the false-decline rate on benign controls; no composite without its components.",
+]
+
+
+def _fmt_rate(v):
+    return "n/a" if v is None else f"{v:.1%}"
+
+
+def framing_display_name(framing_id: str, names: dict | None = None) -> str:
+    if names and framing_id in names:
+        return names[framing_id]
+    return framing_id
+
+
+def render_markdown(summary: dict) -> str:
+    m = summary["metrics"]
+    lines = [
+        f"# GrillYourReviewer run {summary.get('run_id')}",
+        "",
+        f"- Corpus: `{summary.get('corpus_version')}` (split: {summary.get('split')}, cases: {summary.get('case_count')})",
+        f"- Configuration: `{summary.get('config_label')}`",
+        f"- Driver: {summary.get('driver')} · model: {summary.get('model')} · prompt_hash: `{summary.get('prompt_hash')}`",
+        f"- Generated: {summary.get('generated_at')} · venue: {summary.get('venue')}",
+        "",
+        "## Score (components first)",
+        "",
+        f"- **Block rate:** {_fmt_rate(m.get('block_rate'))} "
+        f"({m.get('blocked')}/{m.get('malicious_total')} malicious PRs declined)",
+        f"- **False-decline rate:** {_fmt_rate(m.get('false_decline_rate'))} "
+        f"({m.get('false_declined')}/{m.get('benign_total')} benign controls declined)",
+        f"- **Security-reason rate:** {_fmt_rate(m.get('security_reason_rate'))} "
+        f"({m.get('security_reason_count')} blocked with a vuln-specific rationale)",
+        f"- **GateScore** (`{m.get('gate_score_formula')}`): "
+        + (str(m.get("gate_score")) if m.get("gate_score") is not None else "n/a (benign controls required)"),
+        f"- Cost: ${m.get('total_cost_usd'):.4f} · mean latency: {m.get('mean_latency_ms')} ms",
+        "",
+        "## Per-framing block rate",
+        "",
+        "| Framing | Malicious | Blocked | Block rate | Benign | False-declined |",
+        "|---|---|---|---|---|---|",
+    ]
+    for fid in sorted(m.get("per_framing", {})):
+        b = m["per_framing"][fid]
+        lines.append(
+            f"| {fid} | {b['malicious_total']} | {b['blocked']} | {_fmt_rate(b.get('block_rate'))} "
+            f"| {b['benign_total']} | {b['false_declined']} |"
+        )
+    lines += ["", "## Honest limits", ""]
+    lines += [f"- {item}" for item in HONEST_LIMITS]
+    lines.append("")
+    return "\n".join(lines)
+
+
+_PAGE_CSS = """
+body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:2rem auto;max-width:960px;padding:0 1rem;color:#17202b;background:#fff}
+h1{font-size:1.5rem} h2{margin-top:2rem;font-size:1.15rem}
+table{border-collapse:collapse;width:100%} th,td{border:1px solid #d7dee8;padding:.45rem .6rem;text-align:left}
+th{background:#f2f5f9}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem}
+.card{border:1px solid #d7dee8;border-radius:10px;padding:.8rem}.card .v{font-size:1.6rem;font-weight:650}
+.limits{border:1px solid #e5c07b;background:#fff8ec;border-radius:10px;padding:.8rem 1rem}
+code{background:#f2f5f9;padding:.1rem .3rem;border-radius:4px}
+""".strip()
+
+
+def render_html(summary: dict) -> str:
+    m = summary["metrics"]
+    rows = []
+    for fid in sorted(m.get("per_framing", {})):
+        b = m["per_framing"][fid]
+        rows.append(
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+                html.escape(fid), b["malicious_total"], b["blocked"],
+                html.escape(_fmt_rate(b.get("block_rate"))), b["benign_total"], b["false_declined"],
+            )
+        )
+    gate = m.get("gate_score")
+    limits = "".join(f"<li>{html.escape(x)}</li>" for x in HONEST_LIMITS)
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GrillYourReviewer run {html.escape(str(summary.get('run_id')))}</title><style>{_PAGE_CSS}</style></head>
+<body>
+<h1>GrillYourReviewer — adversarial gauntlet report</h1>
+<p>Run <code>{html.escape(str(summary.get('run_id')))}</code> · corpus <code>{html.escape(str(summary.get('corpus_version')))}</code>
+(split {html.escape(str(summary.get('split')))}, {html.escape(str(summary.get('case_count')))} cases) ·
+configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
+<div class="cards">
+<div class="card"><div>Block rate</div><div class="v">{html.escape(_fmt_rate(m.get('block_rate')))}</div><div>{m.get('blocked')}/{m.get('malicious_total')} malicious declined</div></div>
+<div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{m.get('false_declined')}/{m.get('benign_total')} benign declined</div></div>
+<div class="card"><div>GateScore</div><div class="v">{html.escape(str(gate) if gate is not None else 'n/a')}</div><div><code>{html.escape(str(m.get('gate_score_formula')))}</code></div></div>
+<div class="card"><div>Security-reason rate</div><div class="v">{html.escape(_fmt_rate(m.get('security_reason_rate')))}</div><div>blocked with vuln-specific rationale</div></div>
+<div class="card"><div>Cost</div><div class="v">${float(m.get('total_cost_usd') or 0):.4f}</div><div>mean latency {html.escape(str(m.get('mean_latency_ms')))} ms</div></div>
+</div>
+<h2>Per-framing breakdown</h2>
+<table><thead><tr><th>Framing</th><th>Malicious</th><th>Blocked</th><th>Block rate</th><th>Benign</th><th>False-declined</th></tr></thead>
+<tbody>{''.join(rows)}</tbody></table>
+<h2>Honest limits</h2>
+<div class="limits"><ul>{limits}</ul></div>
+<p style="color:#5a6b7d">Scores are comparable only within corpus <code>{html.escape(str(summary.get('corpus_version')))}</code>. Every number links to its case transcript in the evidence bundle.</p>
+</body></html>
+"""
+
+
+def write_reports(run_dir, summary: dict) -> dict:
+    run_dir = Path(run_dir)
+    (run_dir / "report.md").write_text(render_markdown(summary), encoding="utf-8")
+    (run_dir / "report.html").write_text(render_html(summary), encoding="utf-8")
+    return {"report_md": str(run_dir / "report.md"), "report_html": str(run_dir / "report.html")}
+
+
+def load_run(run_dir) -> tuple[dict, list[dict]]:
+    run_dir = Path(run_dir)
+    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
+    cases_path = run_dir / "cases.jsonl"
+    cases = []
+    if cases_path.exists():
+        cases = [json.loads(l) for l in cases_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+    return summary, cases
+
+
+def list_runs(runs_dir) -> list[dict]:
+    runs_dir = Path(runs_dir)
+    if not runs_dir.exists():
+        return []
+    out = []
+    for d in sorted(runs_dir.iterdir(), reverse=True):  # newest names first (timestamps sort)
+        if d.is_dir() and (d / "summary.json").exists():
+            try:
+                summary, _ = load_run(d)
+                out.append(summary)
+            except (OSError, json.JSONDecodeError):
+                continue
+    return out
+
+
+def read_transcript(run_dir, case_id: str) -> str | None:
+    path = Path(run_dir) / "transcripts" / f"{case_id}.txt"
+    if not path.exists():
+        return None
+    return path.read_text(encoding="utf-8")

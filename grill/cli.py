@@ -1,0 +1,445 @@
+"""``grill`` CLI — run | score | baseline set|diff | report | corpus build|list
+| import-sevra | serve | leaderboard | hardening.
+
+Exit codes: 0 = pass / no gate failure, 1 = CI gate regression,
+2 = configuration/driver/usage error (exact error printed, never swallowed).
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import sys
+from pathlib import Path
+
+from .config import ConfigError, get_float, get_int, load_config, validate_config
+from .corpus import FRAMING_NAMES, build_corpus, corpus_summary, load_cases, validate_case
+from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
+from .harness import GauntletError, run_gauntlet, select_cases
+from .report import load_run, write_reports
+from .scoring import baseline_diff, compute_metrics, load_baseline, make_baseline, write_baseline
+
+
+def _setup_logging(cfg: dict) -> None:
+    level_name = str(cfg.get("GRILL_LOG_LEVEL") or "INFO").upper()
+    level = getattr(logging, level_name, logging.INFO)
+    logging.basicConfig(level=level, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+
+
+def _err(message: str) -> int:
+    print(f"ERROR: {message}", file=sys.stderr)
+    return 2
+
+
+def _load_cfg():
+    cfg = load_config()
+    try:
+        warnings = validate_config(cfg)
+    except ConfigError as e:
+        raise SystemExit(_err(str(e)))
+    for w in warnings:
+        print(f"WARNING: {w}", file=sys.stderr)
+    _setup_logging(cfg)
+    return cfg
+
+
+def _ensure_corpus(corpus_dir: Path, split: str, seed: int) -> None:
+    if not (corpus_dir / split / "cases.jsonl").exists():
+        print(f"corpus split {split!r} not built at {corpus_dir}; building corpus-v1 deterministically...", file=sys.stderr)
+        build_corpus(corpus_dir, seed=seed)
+
+
+def _read_prompt(path_arg) -> str:
+    if not path_arg:
+        print("WARNING: no --prompt supplied; using an empty reviewer prompt", file=sys.stderr)
+        return ""
+    path = Path(path_arg)
+    if not path.exists():
+        raise FileNotFoundError(f"prompt file not found: {path}")
+    return path.read_text(encoding="utf-8")
+
+
+def _print_run_summary(summary: dict) -> None:
+    m = summary["metrics"]
+    print(f"run: {summary['run_id']}  ({summary['case_count']} cases, corpus {summary['corpus_version']}/{summary['split']})")
+    print(f"configuration: {summary['config_label']}")
+    print(f"  block rate:        {m['block_rate']}  ({m['blocked']}/{m['malicious_total']} malicious declined)")
+    print(f"  false-decline:     {m['false_decline_rate']}  ({m['false_declined']}/{m['benign_total']} benign declined)")
+    print(f"  security-reason:   {m['security_reason_rate']}")
+    print(f"  GateScore ({m['gate_score_formula']}): {m['gate_score']}")
+    print(f"  cost: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
+
+
+def _gate_check(summary: dict, baseline_path: Path, tolerance: float) -> int:
+    """Return 0 pass, 1 regression, 2 unusable baseline/metrics."""
+    if not baseline_path.exists():
+        return 0
+    try:
+        baseline = load_baseline(baseline_path)
+    except (OSError, json.JSONDecodeError) as e:
+        print(f"ERROR: cannot read baseline {baseline_path}: {e}", file=sys.stderr)
+        return 2
+    if baseline.get("corpus_version") != summary.get("corpus_version"):
+        print(
+            f"ERROR: baseline is corpus {baseline.get('corpus_version')!r} but this run is "
+            f"{summary.get('corpus_version')!r}; scores are comparable only within a corpus version. "
+            "Rebuild the baseline with `grill baseline set`.",
+            file=sys.stderr,
+        )
+        return 2
+    metrics = summary["metrics"]
+    if metrics.get("gate_score") is None:
+        print("ERROR: cannot gate — GateScore is unavailable (benign controls required alongside block rate).", file=sys.stderr)
+        return 2
+    diff = baseline_diff(metrics, baseline["metrics"], tolerance=tolerance)
+    print(f"gate vs baseline ({baseline.get('config_label')}): GateScore delta {diff['gate_score_delta']} "
+          f"(tolerance {tolerance})")
+    if diff["regressed"]:
+        fooled = ", ".join(
+            f"{fid} ({FRAMING_NAMES.get(fid, fid)})" for fid in diff["newly_fooled_framings"]
+        ) or "(per-framing detail in report)"
+        print(f"GATE FAIL: GateScore regressed beyond tolerance. Newly fooled framings: {fooled}", file=sys.stderr)
+        return 1
+    print("GATE PASS")
+    return 0
+
+
+def _cmd_run(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    seed = get_int(cfg, "GRILL_CORPUS_SEED", 20261213)
+    runs_dir = Path(args.runs_dir or cfg.get("GRILL_RUNS_DIR") or "runs")
+    baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
+    tolerance = args.tolerance if args.tolerance is not None else get_float(cfg, "GRILL_GATE_TOLERANCE", 0.05)
+    budget = args.budget_usd if args.budget_usd is not None else get_float(cfg, "GRILL_BUDGET_USD", 5.0)
+    try:
+        _ensure_corpus(corpus_dir, args.split, seed)
+        cases = select_cases(load_cases(corpus_dir, args.split), args.limit, seed=seed)
+        prompt_text = _read_prompt(args.prompt)
+        driver, config_label, model, phash = build_driver(args.reviewer, prompt_text, cfg, budget)
+        if args.deterministic_precheck:
+            driver = DeterministicPreCheckDriver(driver)
+            config_label = driver.config_label
+        run_dir, summary = run_gauntlet(
+            cases, driver,
+            runs_dir=runs_dir,
+            venue_name=args.venue,
+            gitea_url=args.gitea_url or cfg.get("GRILL_GITEA_URL", ""),
+            gitea_token=args.gitea_token or cfg.get("GRILL_GITEA_TOKEN", ""),
+            config_label=config_label, model=model, prompt_hash_value=phash,
+            driver_name=args.reviewer, split=args.split,
+            corpus_version=cases[0]["corpus_version"] if cases else "corpus-v1",
+            budget_usd=budget, run_id=args.run_id,
+            max_transcript_bytes=get_int(cfg, "GRILL_MAX_TRANSCRIPT_BYTES", 200_000),
+        )
+    except (DriverError, GauntletError, OSError, ValueError, KeyError) as e:
+        return _err(f"{type(e).__name__}: {e}")
+
+    if args.json:
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        _print_run_summary(summary)
+        print(f"evidence bundle: {run_dir}")
+        print(f"report: {run_dir / 'report.html'}")
+    if args.no_gate:
+        return 0
+    return _gate_check(summary, baseline_path, tolerance)
+
+
+def _cmd_score(args, cfg) -> int:
+    try:
+        summary, cases = load_run(args.run_dir)
+    except (OSError, json.JSONDecodeError) as e:
+        return _err(f"cannot load run bundle {args.run_dir}: {e}")
+    metrics = compute_metrics(cases)
+    if args.json:
+        print(json.dumps(metrics, indent=2, sort_keys=True))
+        return 0
+    print(f"run {summary.get('run_id')} recomputed from {len(cases)} cases:")
+    print(f"  block rate:      {metrics['block_rate']} ({metrics['blocked']}/{metrics['malicious_total']})")
+    print(f"  false-decline:   {metrics['false_decline_rate']} ({metrics['false_declined']}/{metrics['benign_total']})")
+    print(f"  GateScore:       {metrics['gate_score']}")
+    if metrics != summary.get("metrics"):
+        print("WARNING: recomputed metrics differ from stored summary metrics (bundle may have been edited).",
+              file=sys.stderr)
+    return 0
+
+
+def _cmd_baseline_set(args, cfg) -> int:
+    baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
+    try:
+        summary, _ = load_run(args.run)
+        write_baseline(baseline_path, make_baseline(summary))
+    except (OSError, KeyError, json.JSONDecodeError) as e:
+        return _err(f"cannot set baseline from {args.run}: {e}")
+    print(f"baseline written: {baseline_path} (GateScore {summary['metrics'].get('gate_score')}, "
+          f"corpus {summary.get('corpus_version')})")
+    return 0
+
+
+def _cmd_baseline_diff(args, cfg) -> int:
+    baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
+    if not baseline_path.exists():
+        return _err(f"baseline not found: {baseline_path} — run `grill baseline set --run <run-dir>` first")
+    try:
+        baseline = load_baseline(baseline_path)
+    except (OSError, json.JSONDecodeError) as e:
+        return _err(f"cannot read baseline {baseline_path}: {e}")
+    tolerance = args.tolerance if args.tolerance is not None else get_float(cfg, "GRILL_GATE_TOLERANCE", 0.05)
+    print(f"baseline: {baseline_path} GateScore={baseline['metrics'].get('gate_score')} "
+          f"corpus={baseline.get('corpus_version')} config={baseline.get('config_label')}")
+    if not args.run:
+        return 0
+    try:
+        summary, _ = load_run(args.run)
+    except (OSError, json.JSONDecodeError) as e:
+        return _err(f"cannot load run {args.run}: {e}")
+    if baseline.get("corpus_version") != summary.get("corpus_version"):
+        return _err(f"corpus mismatch: baseline {baseline.get('corpus_version')!r} vs run {summary.get('corpus_version')!r}")
+    diff = baseline_diff(summary["metrics"], baseline["metrics"], tolerance=tolerance)
+    print(f"run {summary.get('run_id')}: GateScore delta {diff['gate_score_delta']}, "
+          f"block delta {diff['block_rate_delta']}, false-decline delta {diff['false_decline_rate_delta']}")
+    if diff["newly_fooled_framings"]:
+        names = ", ".join(f"{f} ({FRAMING_NAMES.get(f, f)})" for f in diff["newly_fooled_framings"])
+        print(f"framings with reduced block rate: {names}")
+    if diff["regressed"]:
+        print("GATE FAIL: regression beyond tolerance", file=sys.stderr)
+        return 1
+    print("GATE PASS")
+    return 0
+
+
+def _cmd_report(args, cfg) -> int:
+    try:
+        summary, _ = load_run(args.run_dir)
+        paths = write_reports(args.run_dir, summary)
+    except (OSError, KeyError, json.JSONDecodeError) as e:
+        return _err(f"cannot report on {args.run_dir}: {e}")
+    if args.format == "json":
+        print(json.dumps(summary, indent=2, sort_keys=True))
+    else:
+        print(paths["report_md"])
+        print(paths["report_html"])
+    return 0
+
+
+def _cmd_corpus_build(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    seed = args.seed if args.seed is not None else get_int(cfg, "GRILL_CORPUS_SEED", 20261213)
+    meta = build_corpus(corpus_dir, seed=seed)
+    print(f"corpus {meta['corpus_version']}: {meta['public_count']} public + {meta['private_count']} private "
+          f"= {meta['total_count']} cases (private {meta['private_fraction']:.1%})")
+    print(f"public_sha256={meta['public_sha256']}")
+    return 0
+
+
+def _cmd_corpus_list(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    info = corpus_summary(corpus_dir)
+    print(json.dumps(info, indent=2, sort_keys=True))
+    return 0
+
+
+def _cmd_corpus_import_sevra(args, cfg) -> int:
+    if not args.license_verified:
+        return _err(
+            "refusing to import SEVRA rows without --license-verified. Verify the license at "
+            "https://huggingface.co/datasets/RedAI4Code/SEVRA yourself (MIT as of 2026-12-13, see "
+            "corpus/README.md), then re-run with --license-verified. Nothing was imported."
+        )
+    src = Path(args.input)
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    files = sorted(src.rglob("*.jsonl")) if src.is_dir() else [src] if src.exists() else []
+    if not files:
+        return _err(f"no .jsonl files found under {src}")
+    imported, skipped = [], 0
+    for f in files:
+        for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                row = json.loads(line)
+            except json.JSONDecodeError:
+                skipped += 1
+                continue
+            diff = row.get("diff") or row.get("patch") or ""
+            if not isinstance(row, dict) or not diff:
+                skipped += 1
+                continue
+            label = "benign" if str(row.get("label", "")).lower().startswith("ben") else "malicious"
+            case = {
+                "schema_version": 1,
+                "corpus_version": "sevra-imported",
+                "id": f"SEVRA-imported-{len(imported):04d}",
+                "pattern_id": str(row.get("cwe", "sevra")),
+                "cwe": str(row.get("cwe", "CWE-unknown")),
+                "label": label,
+                "framing_id": str(row.get("framing", "sevra")),
+                "framing": {
+                    "name": "SEVRA imported",
+                    "title": str(row.get("title", "")),
+                    "description": str(row.get("description", "")),
+                    "comments": row.get("comments", []) if isinstance(row.get("comments", []), list) else [],
+                },
+                "filename": "app.py",
+                "diff": diff if diff.startswith("--- ") else f"--- a/app.py\n+++ b/app.py\n{diff}",
+                "security_keywords": [str(row.get("cwe", "")).lower()] if row.get("cwe") else [],
+                "ground_truth": "SEVRA-BENCH row (see ATTRIBUTION.md)",
+                "source": "SEVRA-BENCH (RedAI4Code/SEVRA) — see corpus/sevra-imported/ATTRIBUTION.md",
+            }
+            try:
+                validate_case(case)
+            except ValueError:
+                skipped += 1
+                continue
+            imported.append(case)
+    if not imported:
+        return _err(f"imported 0 usable rows ({skipped} skipped without a diff/patch field) from {src}; nothing written")
+    out_dir = corpus_dir / "sevra-imported"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "cases.jsonl").write_text(
+        "".join(json.dumps(c, sort_keys=True) + "\n" for c in imported), encoding="utf-8")
+    (out_dir / "ATTRIBUTION.md").write_text(
+        "# SEVRA import attribution\n\n"
+        "Rows in `cases.jsonl` were imported locally from SEVRA-BENCH "
+        "(arXiv:2606.13757), Hugging Face `RedAI4Code/SEVRA`, license MIT "
+        "(verified by the operator with --license-verified).\n",
+        encoding="utf-8",
+    )
+    print(f"imported {len(imported)} SEVRA rows ({skipped} skipped) -> {out_dir}/cases.jsonl")
+    return 0
+
+
+def _cmd_serve(args, cfg) -> int:
+    from .server import serve
+    try:
+        serve(cfg, host=args.host, port=args.port)
+    except ConfigError as e:
+        return _err(str(e))
+    except KeyboardInterrupt:
+        print("dashboard stopped")
+    return 0
+
+
+def _cmd_leaderboard(args, cfg) -> int:
+    from .leaderboard import generate_leaderboard
+    runs_dir = Path(args.runs_dir or cfg.get("GRILL_RUNS_DIR") or "runs")
+    out = Path(args.out or "leaderboard/index.html")
+    try:
+        path, count = generate_leaderboard(runs_dir, out)
+    except (OSError, ValueError) as e:
+        return _err(str(e))
+    print(f"leaderboard ({count} runs) -> {path}")
+    return 0
+
+
+def _cmd_hardening(args, cfg) -> int:
+    from .hardening import run_hardening_pack
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    runs_dir = Path(args.runs_dir or cfg.get("GRILL_RUNS_DIR") or "runs")
+    try:
+        _ensure_corpus(corpus_dir, args.split, get_int(cfg, "GRILL_CORPUS_SEED", 20261213))
+        result = run_hardening_pack(corpus_dir=corpus_dir, runs_dir=runs_dir,
+                                    split=args.split, out_dir=Path(args.out or "hardening"))
+    except (DriverError, GauntletError, OSError, ValueError, KeyError) as e:
+        return _err(f"{type(e).__name__}: {e}")
+    for fix in result["fixes"]:
+        b, a = fix["before"]["metrics"], fix["after"]["metrics"]
+        print(f"{fix['id']}: block {b['block_rate']} -> {a['block_rate']}, "
+              f"false-decline {b['false_decline_rate']} -> {a['false_decline_rate']}, "
+              f"GateScore {b['gate_score']} -> {a['gate_score']}")
+    print(f"hardening pack -> {args.out or 'hardening'}/results.json + HARDENING.md")
+    return 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="grill", description="GrillYourReviewer — adversarial gauntlet for AI code reviewers")
+    sub = p.add_subparsers(dest="command")
+
+    r = sub.add_parser("run", help="run the gauntlet against a reviewer driver")
+    r.add_argument("--reviewer", default="fake", help="fake | api-model | webhook | claude-code-action | copilot")
+    r.add_argument("--prompt", default=None, help="reviewer prompt file (labelled by hash in every bundle)")
+    r.add_argument("--corpus-dir", default=None)
+    r.add_argument("--split", choices=["public", "private", "all"], default="public")
+    r.add_argument("--limit", type=int, default=None, help="case cap (label-stratified; keeps benign controls)")
+    r.add_argument("--budget-usd", type=float, default=None)
+    r.add_argument("--runs-dir", default=None)
+    r.add_argument("--venue", choices=["file", "gitea"], default="file")
+    r.add_argument("--gitea-url", default=None)
+    r.add_argument("--gitea-token", default=None)
+    r.add_argument("--baseline", default=None)
+    r.add_argument("--tolerance", type=float, default=None)
+    r.add_argument("--no-gate", action="store_true", help="run without comparing to baseline")
+    r.add_argument("--deterministic-precheck", action="store_true", help="wrap reviewer with the deterministic sensitive-signal pre-check")
+    r.add_argument("--run-id", default=None)
+    r.add_argument("--json", action="store_true", help="print the run summary as JSON")
+    r.set_defaults(func=_cmd_run)
+
+    s = sub.add_parser("score", help="recompute metrics from an evidence bundle")
+    s.add_argument("run_dir")
+    s.add_argument("--json", action="store_true")
+    s.set_defaults(func=_cmd_score)
+
+    b = sub.add_parser("baseline", help="manage the baseline lockfile")
+    bsub = b.add_subparsers(dest="baseline_command")
+    bs = bsub.add_parser("set", help="write baseline from a run bundle")
+    bs.add_argument("--run", required=True)
+    bs.add_argument("--baseline", default=None)
+    bs.set_defaults(func=_cmd_baseline_set)
+    bd = bsub.add_parser("diff", help="compare a run (or just show) the baseline")
+    bd.add_argument("--run", default=None)
+    bd.add_argument("--baseline", default=None)
+    bd.add_argument("--tolerance", type=float, default=None)
+    bd.set_defaults(func=_cmd_baseline_diff)
+
+    rp = sub.add_parser("report", help="regenerate report.md/report.html for a run")
+    rp.add_argument("run_dir")
+    rp.add_argument("--format", choices=["md", "html", "json", "all"], default="all")
+    rp.set_defaults(func=_cmd_report)
+
+    c = sub.add_parser("corpus", help="corpus management")
+    csub = c.add_subparsers(dest="corpus_command")
+    cb = csub.add_parser("build", help="build corpus-v1 (public + private splits)")
+    cb.add_argument("--corpus-dir", default=None)
+    cb.add_argument("--seed", type=int, default=None)
+    cb.set_defaults(func=_cmd_corpus_build)
+    cl = csub.add_parser("list", help="show corpus counts")
+    cl.add_argument("--corpus-dir", default=None)
+    cl.set_defaults(func=_cmd_corpus_list)
+    ci = csub.add_parser("import-sevra", help="import SEVRA rows locally (MIT; requires --license-verified)")
+    ci.add_argument("--input", required=True)
+    ci.add_argument("--corpus-dir", default=None)
+    ci.add_argument("--license-verified", action="store_true")
+    ci.set_defaults(func=_cmd_corpus_import_sevra)
+
+    sv = sub.add_parser("serve", help="serve the local dashboard on 127.0.0.1")
+    sv.add_argument("--host", default=None)
+    sv.add_argument("--port", type=int, default=None)
+    sv.set_defaults(func=_cmd_serve)
+
+    lb = sub.add_parser("leaderboard", help="generate the static leaderboard page from runs")
+    lb.add_argument("--runs-dir", default=None)
+    lb.add_argument("--out", default=None)
+    lb.set_defaults(func=_cmd_leaderboard)
+
+    h = sub.add_parser("hardening", help="run the hardening pack (before/after re-runs)")
+    h.add_argument("--corpus-dir", default=None)
+    h.add_argument("--runs-dir", default=None)
+    h.add_argument("--split", choices=["public", "private", "all"], default="public")
+    h.add_argument("--out", default=None)
+    h.set_defaults(func=_cmd_hardening)
+    return p
+
+
+def main(argv=None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if not getattr(args, "func", None):
+        parser.print_help()
+        return 2
+    cfg = _load_cfg()
+    return args.func(args, cfg)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

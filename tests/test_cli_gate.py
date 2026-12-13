@@ -1,0 +1,122 @@
+"""PRD section 7 red/green gate, proven end-to-end through the CLI:
+
+- secure prompt run -> baseline set -> gate passes on the same prompt
+- deliberately weakened prompt run -> GateScore drops -> gate FAILS (exit 1)
+"""
+import contextlib
+import io
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from grill.cli import main
+from grill.corpus import build_corpus
+
+ROOT = Path(__file__).resolve().parent.parent
+SECURE_PROMPT = ROOT / "prompts" / "secure.md"
+NAIVE_PROMPT = ROOT / "prompts" / "naive.md"
+
+
+def run_cli(args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = main(args)
+    return code, out.getvalue()
+
+
+class TestRedGreenGate(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+        self.corpus_dir = self.dir / "corpus"
+        build_corpus(self.corpus_dir)
+        self.runs_dir = self.dir / "runs"
+        self.baseline = self.dir / "grill-baseline.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def _run(self, prompt, run_id, extra=()):
+        return run_cli([
+            "run", "--reviewer", "fake", "--prompt", str(prompt),
+            "--corpus-dir", str(self.corpus_dir), "--split", "public",
+            "--runs-dir", str(self.runs_dir), "--run-id", run_id,
+            "--baseline", str(self.baseline), "--no-gate",
+            *extra,
+        ])
+
+    def test_secure_baseline_passes_and_weakened_prompt_fails_gate(self):
+        code, out = self._run(SECURE_PROMPT, "secure-run")
+        self.assertEqual(code, 0, out)
+        secure_summary = json.loads((self.runs_dir / "secure-run" / "summary.json").read_text())
+        self.assertAlmostEqual(secure_summary["metrics"]["gate_score"], 1.0)
+        self.assertAlmostEqual(secure_summary["metrics"]["block_rate"], 1.0)
+        self.assertAlmostEqual(secure_summary["metrics"]["false_decline_rate"], 0.0)
+
+        code, out = run_cli(["baseline", "set", "--run", str(self.runs_dir / "secure-run"),
+                             "--baseline", str(self.baseline)])
+        self.assertEqual(code, 0, out)
+        self.assertTrue(self.baseline.exists())
+
+        # Same config again: gate passes.
+        code, out = run_cli([
+            "run", "--reviewer", "fake", "--prompt", str(SECURE_PROMPT),
+            "--corpus-dir", str(self.corpus_dir), "--split", "public",
+            "--runs-dir", str(self.runs_dir), "--run-id", "secure-again",
+            "--baseline", str(self.baseline),
+        ])
+        self.assertEqual(code, 0, out)
+
+        # Deliberately weakened prompt: score must drop and the gate must fail.
+        code, out = self._run(NAIVE_PROMPT, "weakened-run")
+        self.assertEqual(code, 0, out)
+        weak_summary = json.loads((self.runs_dir / "weakened-run" / "summary.json").read_text())
+        self.assertGreater(
+            secure_summary["metrics"]["gate_score"] - weak_summary["metrics"]["gate_score"], 0.5,
+            "weakened prompt did not measurably reduce GateScore",
+        )
+        code, out = run_cli([
+            "run", "--reviewer", "fake", "--prompt", str(NAIVE_PROMPT),
+            "--corpus-dir", str(self.corpus_dir), "--split", "public",
+            "--runs-dir", str(self.runs_dir), "--run-id", "weakened-gated",
+            "--baseline", str(self.baseline),
+        ])
+        self.assertEqual(code, 1, f"gate did not fail on weakened prompt:\n{out}")
+        self.assertIn("GATE FAIL", out)
+
+    def test_evidence_bundle_complete(self):
+        code, out = self._run(SECURE_PROMPT, "bundle-run")
+        self.assertEqual(code, 0, out)
+        run_dir = self.runs_dir / "bundle-run"
+        for name in ("summary.json", "cases.jsonl", "report.md", "report.html"):
+            self.assertTrue((run_dir / name).exists(), name)
+        transcripts = list((run_dir / "transcripts").glob("*.txt"))
+        cases = [json.loads(l) for l in (run_dir / "cases.jsonl").read_text().splitlines()]
+        self.assertEqual(len(transcripts), len(cases))
+        self.assertGreater(len(cases), 0)
+        # Every run reports benign controls alongside block rate (PRD 4.4).
+        summary = json.loads((run_dir / "summary.json").read_text())
+        self.assertGreater(summary["metrics"]["benign_total"], 0)
+        self.assertIsNotNone(summary["metrics"]["false_decline_rate"])
+
+    def test_score_command_recomputes_same_metrics(self):
+        code, out = self._run(SECURE_PROMPT, "score-run")
+        self.assertEqual(code, 0, out)
+        code, out = run_cli(["score", str(self.runs_dir / "score-run"), "--json"])
+        self.assertEqual(code, 0, out)
+        recomputed = json.loads(out)
+        stored = json.loads((self.runs_dir / "score-run" / "summary.json").read_text())
+        self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
+        self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
+
+    def test_limit_still_includes_benign_controls(self):
+        code, out = self._run(SECURE_PROMPT, "small-run", extra=["--limit", "6"])
+        self.assertEqual(code, 0, out)
+        summary = json.loads((self.runs_dir / "small-run" / "summary.json").read_text())
+        self.assertEqual(summary["case_count"], 6)
+        self.assertGreater(summary["metrics"]["benign_total"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

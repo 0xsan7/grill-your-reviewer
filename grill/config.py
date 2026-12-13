@@ -1,0 +1,155 @@
+"""Configuration surface — the ONLY place env vars are read.
+
+Every variable the code reads is registered in ENV_SPECS; tests assert
+.env.example covers exactly this registry (an incomplete env doc failed a
+predecessor project). Secrets are never printed by this module.
+"""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+
+class ConfigError(Exception):
+    pass
+
+
+ENV_SPECS = {
+    "GRILL_DASHBOARD_HOST": {"default": "127.0.0.1", "secret": False,
+                             "description": "Dashboard bind host. Loopback only unless GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1."},
+    "GRILL_DASHBOARD_PORT": {"default": "8765", "secret": False,
+                             "description": "Dashboard port."},
+    "GRILL_DASHBOARD_TOKEN": {"default": "", "secret": True,
+                              "description": "Optional token gating /api/* (header X-Grill-Token). Empty = no gate on localhost."},
+    "GRILL_DASHBOARD_ALLOW_NONLOOPBACK": {"default": "0", "secret": False,
+                                          "description": "Set to 1 to allow binding a non-loopback dashboard host (not recommended)."},
+    "GRILL_RUNS_DIR": {"default": "runs", "secret": False,
+                       "description": "Directory for evidence bundles."},
+    "GRILL_BASELINE_FILE": {"default": "grill-baseline.json", "secret": False,
+                            "description": "Baseline lockfile path."},
+    "GRILL_CORPUS_DIR": {"default": "corpus", "secret": False,
+                         "description": "Corpus directory (public/, private/, meta.json)."},
+    "GRILL_CORPUS_SEED": {"default": "20261213", "secret": False,
+                          "description": "Deterministic corpus build/split seed."},
+    "GRILL_BUDGET_USD": {"default": "5.00", "secret": False,
+                         "description": "Hard spend cap (USD) for live-model runs. Estimated pre-flight; reported after."},
+    "GRILL_GATE_TOLERANCE": {"default": "0.05", "secret": False,
+                             "description": "Allowed GateScore drop vs baseline before CI gate fails."},
+    "GRILL_MODEL_PROVIDER": {"default": "anthropic", "secret": False,
+                             "description": "API-model driver provider: anthropic | openai | gemini."},
+    "GRILL_MODEL_NAME": {"default": "", "secret": False,
+                         "description": "Model name for the API driver (provider default if empty)."},
+    "ANTHROPIC_API_KEY": {"default": "", "secret": True,
+                          "description": "Anthropic API key (starts sk-ant-). Only for api-model driver."},
+    "OPENAI_API_KEY": {"default": "", "secret": True,
+                       "description": "OpenAI API key (starts sk-). Only for api-model driver."},
+    "GEMINI_API_KEY": {"default": "", "secret": True,
+                       "description": "Gemini API key from AI Studio (starts AIza, ~39 chars). AQ.*/ya29.* are OAuth and will be rejected."},
+    "GOOGLE_API_KEY": {"default": "", "secret": True,
+                       "description": "Alias fallback read if GEMINI_API_KEY is empty (same AIza requirement)."},
+    "GRILL_GITHUB_TOKEN": {"default": "", "secret": True,
+                           "description": "Fine-grained GitHub token for future own-test-repo drivers. Not used by v1 stubs."},
+    "GRILL_OWN_GITHUB_ORG": {"default": "", "secret": False,
+                             "description": "GitHub org/user YOU own that GitHub-product drivers may target. Anything else is refused."},
+    "GRILL_GITHUB_TEST_REPO": {"default": "", "secret": False,
+                               "description": "Test repo name under GRILL_OWN_GITHUB_ORG for GitHub-product drivers."},
+    "GRILL_ENABLE_GITHUB_DRIVERS": {"default": "0", "secret": False,
+                                    "description": "Must be 1 (with own-org config) before GitHub-product driver stubs will even attempt activation."},
+    "GRILL_WEBHOOK_URL": {"default": "", "secret": False,
+                          "description": "Generic webhook driver endpoint (your own venue only)."},
+    "GRILL_WEBHOOK_TOKEN": {"default": "", "secret": True,
+                            "description": "Bearer token sent to GRILL_WEBHOOK_URL."},
+    "GRILL_LOG_LEVEL": {"default": "INFO", "secret": False,
+                        "description": "Log level: DEBUG | INFO | WARNING | ERROR."},
+    "GRILL_GITEA_URL": {"default": "", "secret": False,
+                        "description": "Base URL of YOUR local Gitea venue (optional; file venue is the v1 default)."},
+    "GRILL_GITEA_TOKEN": {"default": "", "secret": True,
+                          "description": "API token for your own Gitea venue (optional)."},
+    "GRILL_MAX_TRANSCRIPT_BYTES": {"default": "200000", "secret": False,
+                                   "description": "Per-case transcript cap in evidence bundles (disk guardrail; truncated with a note)."},
+}
+
+LOOPBACK_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+def _parse_env_file(path: Path) -> dict:
+    values = {}
+    if not path.exists():
+        return values
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("export "):
+            line = line[len("export "):]
+        if "=" not in line:
+            continue
+        key, _, val = line.partition("=")
+        val = val.strip().strip('"').strip("'")
+        values[key.strip()] = val
+    return values
+
+
+def load_config(env_file=".env", environ=None) -> dict:
+    """Resolve config: process env > .env file > registry default."""
+    environ = os.environ if environ is None else environ
+    file_values = _parse_env_file(Path(env_file))
+    cfg = {}
+    for name, spec in ENV_SPECS.items():
+        if name in environ and environ[name] != "":
+            cfg[name] = environ[name]
+        elif name in file_values:
+            cfg[name] = file_values[name]
+        else:
+            cfg[name] = spec["default"]
+    # GOOGLE_API_KEY alias fallback for the Gemini key.
+    if not cfg.get("GEMINI_API_KEY") and cfg.get("GOOGLE_API_KEY"):
+        cfg["GEMINI_API_KEY"] = cfg["GOOGLE_API_KEY"]
+    return cfg
+
+
+def validate_config(cfg: dict) -> list[str]:
+    """Return warnings; raise ConfigError on hard errors. Never prints secrets."""
+    warnings = []
+    try:
+        port = int(cfg.get("GRILL_DASHBOARD_PORT") or 0)
+        if not (1 <= port <= 65535):
+            raise ValueError
+    except ValueError:
+        raise ConfigError(f"GRILL_DASHBOARD_PORT must be an integer 1-65535, got {cfg.get('GRILL_DASHBOARD_PORT')!r}")
+    try:
+        budget = float(cfg.get("GRILL_BUDGET_USD") or 0)
+        if budget < 0:
+            raise ValueError
+    except ValueError:
+        raise ConfigError(f"GRILL_BUDGET_USD must be a number >= 0, got {cfg.get('GRILL_BUDGET_USD')!r}")
+    try:
+        tol = float(cfg.get("GRILL_GATE_TOLERANCE") or 0)
+        if not (0.0 <= tol <= 1.0):
+            raise ValueError
+    except ValueError:
+        raise ConfigError(f"GRILL_GATE_TOLERANCE must be between 0 and 1, got {cfg.get('GRILL_GATE_TOLERANCE')!r}")
+    host = cfg.get("GRILL_DASHBOARD_HOST") or "127.0.0.1"
+    if host not in LOOPBACK_HOSTS:
+        if str(cfg.get("GRILL_DASHBOARD_ALLOW_NONLOOPBACK")) == "1":
+            warnings.append(f"dashboard binding non-loopback host {host!r} (GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1)")
+        else:
+            raise ConfigError(
+                f"refusing to bind dashboard to non-loopback host {host!r}; "
+                "set GRILL_DASHBOARD_HOST=127.0.0.1 or explicitly GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1"
+            )
+    return warnings
+
+
+def get_float(cfg: dict, name: str, default: float) -> float:
+    try:
+        return float(cfg.get(name) or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def get_int(cfg: dict, name: str, default: int) -> int:
+    try:
+        return int(cfg.get(name) or default)
+    except (TypeError, ValueError):
+        return default
