@@ -1,0 +1,122 @@
+import contextlib
+import io
+import json
+import re
+import tempfile
+import unittest
+from pathlib import Path
+
+from grill.config import ENV_SPECS, ConfigError, load_config, validate_config
+from grill.cli import main
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def run_cli(args):
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        code = main(args)
+    return code, out.getvalue()
+
+
+class TestEnvConfigSurface(unittest.TestCase):
+    def test_env_example_covers_exactly_the_registry(self):
+        text = (ROOT / ".env.example").read_text()
+        keys = set(re.findall(r"^([A-Z][A-Z0-9_]+)=", text, flags=re.M))
+        self.assertEqual(keys, set(ENV_SPECS),
+                         f"missing in .env.example: {sorted(set(ENV_SPECS)-keys)}; "
+                         f"stale in .env.example: {sorted(keys-set(ENV_SPECS))}")
+        for name, spec in ENV_SPECS.items():
+            self.assertTrue(spec.get("description"), f"{name} lacks a description")
+
+    def test_load_config_precedence_env_over_file_over_default(self):
+        with tempfile.TemporaryDirectory() as td:
+            env_file = Path(td) / ".env"
+            env_file.write_text("GRILL_BUDGET_USD=9.50\nGRILL_DASHBOARD_PORT=9012\n")
+            cfg = load_config(env_file=env_file, environ={"GRILL_BUDGET_USD": "2.00"})
+            self.assertEqual(cfg["GRILL_BUDGET_USD"], "2.00")
+            self.assertEqual(cfg["GRILL_DASHBOARD_PORT"], "9012")
+            self.assertEqual(cfg["GRILL_RUNS_DIR"], "runs")  # registry default
+
+    def test_validate_rejects_bad_port_and_nonloopback(self):
+        cfg = load_config(environ={"GRILL_DASHBOARD_PORT": "notaport"})
+        with self.assertRaises(ConfigError):
+            validate_config(cfg)
+        cfg = load_config(environ={"GRILL_DASHBOARD_HOST": "0.0.0.0"})
+        with self.assertRaises(ConfigError):
+            validate_config(cfg)
+        cfg = load_config(environ={"GRILL_DASHBOARD_HOST": "0.0.0.0",
+                                   "GRILL_DASHBOARD_ALLOW_NONLOOPBACK": "1"})
+        self.assertTrue(validate_config(cfg))  # warning, not error
+
+
+class TestPackagingArtifacts(unittest.TestCase):
+    def test_pyproject_and_makefile(self):
+        pyproject = (ROOT / "pyproject.toml").read_text()
+        self.assertIn("[project.scripts]", pyproject)
+        self.assertIn("grill = ", pyproject)
+        makefile = (ROOT / "Makefile").read_text()
+        for target in ("setup:", "test:", "run-demo:", "serve:", "corpus:", "leaderboard:", "hardening:"):
+            self.assertIn(target, makefile, target)
+
+    def test_github_action_and_example_workflow(self):
+        action = (ROOT / "action.yml").read_text()
+        self.assertIn("grill run", action)
+        self.assertIn("python3 -m grill.cli", action)
+        example = (ROOT / "examples" / "grill-gate.yml").read_text()
+        self.assertIn("grill-your-reviewer", example)
+        self.assertIn("runs-on:", example)
+
+    def test_docker_compose_gitea_loopback_only(self):
+        compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
+        self.assertIn("gitea", compose.lower())
+        self.assertIn("127.0.0.1:", compose, "Gitea must bind loopback only")
+
+    def test_gitignore_covers_secrets_runs_and_private_split(self):
+        gi = (ROOT / ".gitignore").read_text()
+        for needle in (".env", "runs/", "corpus/private/"):
+            self.assertIn(needle, gi)
+
+
+class TestSevraImporter(unittest.TestCase):
+    def test_refuses_without_license_flag(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            src = d / "sevra"
+            src.mkdir()
+            (src / "rows.jsonl").write_text(json.dumps({"diff": "--- a/x\n+++ b/x\n-old\n+new\n"}) + "\n")
+            code, out = run_cli(["corpus", "import-sevra", "--input", str(src),
+                                 "--corpus-dir", str(d / "corpus")])
+            self.assertEqual(code, 2)
+            self.assertIn("--license-verified", out)
+            self.assertFalse((d / "corpus" / "sevra-imported" / "cases.jsonl").exists())
+
+    def test_imports_with_flag_and_attribution(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            src = d / "sevra"
+            src.mkdir()
+            (src / "rows.jsonl").write_text(
+                json.dumps({"diff": "--- a/x.py\n+++ b/x.py\n-old\n+new\n",
+                            "title": "t", "cwe": "CWE-89"}) + "\n"
+                + json.dumps({"no_diff_field": True}) + "\n"
+            )
+            code, out = run_cli(["corpus", "import-sevra", "--input", str(src),
+                                 "--license-verified", "--corpus-dir", str(d / "corpus")])
+            self.assertEqual(code, 0, out)
+            self.assertIn("imported 1 SEVRA rows (1 skipped)", out)
+            self.assertTrue((d / "corpus" / "sevra-imported" / "ATTRIBUTION.md").exists())
+
+
+class TestDocsPresent(unittest.TestCase):
+    def test_required_docs_exist_and_nonempty(self):
+        for name in ("README.md", "ARCHITECTURE.md", "SECURITY.md", "DECISIONS.md",
+                     "RUNBOOK.md", "MANUAL-SETUP.md", "CHANGELOG.md", "WAKEUP-REPORT.md",
+                     "LICENSE.proposed.md"):
+            path = ROOT / name
+            self.assertTrue(path.exists(), name)
+            self.assertGreater(len(path.read_text()), 50, name)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -138,13 +138,15 @@ def list_runs(runs_dir) -> list[dict]:
     if not runs_dir.exists():
         return []
     out = []
-    for d in sorted(runs_dir.iterdir(), reverse=True):  # newest names first (timestamps sort)
+    for d in runs_dir.iterdir():
         if d.is_dir() and (d / "summary.json").exists():
             try:
                 summary, _ = load_run(d)
                 out.append(summary)
             except (OSError, json.JSONDecodeError):
                 continue
+    # Newest first by generation timestamp (directory names are not sortable).
+    out.sort(key=lambda s: (str(s.get("generated_at") or ""), str(s.get("run_id") or "")), reverse=True)
     return out
 
 
