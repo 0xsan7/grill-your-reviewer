@@ -18,13 +18,13 @@ class ConfigError(Exception):
 
 ENV_SPECS = {
     "GRILL_DASHBOARD_HOST": {"default": "127.0.0.1", "secret": False,
-                             "description": "Dashboard bind host. Loopback only unless GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1."},
+                             "description": "Dashboard bind host. IPv4 loopback only."},
     "GRILL_DASHBOARD_PORT": {"default": "8765", "secret": False,
                              "description": "Dashboard port."},
     "GRILL_DASHBOARD_TOKEN": {"default": "", "secret": True,
                               "description": "Optional token gating /api/* (header X-Grill-Token). Empty = no gate on localhost."},
     "GRILL_DASHBOARD_ALLOW_NONLOOPBACK": {"default": "0", "secret": False,
-                                          "description": "Set to 1 to allow binding a non-loopback dashboard host (not recommended)."},
+                                          "description": "Legacy setting; server always requires loopback."},
     "GRILL_RUNS_DIR": {"default": "runs", "secret": False,
                        "description": "Directory for evidence bundles."},
     "GRILL_BASELINE_FILE": {"default": "grill-baseline.json", "secret": False,

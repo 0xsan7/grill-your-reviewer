@@ -19,7 +19,7 @@ from urllib.parse import unquote, urlparse
 from .config import ConfigError, get_float, get_int, load_config, validate_config
 from .leaderboard import _disclosure_status, ranked_summaries
 from .report import list_runs, load_run, read_transcript
-from .scoring import baseline_diff, load_baseline
+from .scoring import compare_runs, load_baseline
 
 log = logging.getLogger(__name__)
 
@@ -153,8 +153,12 @@ def _make_handler(state: _State):
                 baseline = load_baseline(state.baseline_file)
                 if baseline["corpus_version"] != summary["corpus_version"]:
                     return {"diff": None, "reason": "Different corpus version"}
-                diff = baseline_diff(summary["metrics"], baseline["metrics"],
-                                     tolerance=get_float(state.cfg, "GRILL_GATE_TOLERANCE", .05))
+                if baseline["split"] != summary["split"]:
+                    return {"diff": None, "reason": "Different split from baseline"}
+                try:
+                    diff = compare_runs(summary, baseline, get_float(state.cfg, "GRILL_GATE_TOLERANCE", .05))
+                except ValueError:
+                    return {"diff": None, "reason": "Incompatible samples or missing score components"}
                 return {"diff": diff, "baseline": _lite(baseline)}
             except FileNotFoundError:
                 return {"diff": None, "reason": "No baseline set"}

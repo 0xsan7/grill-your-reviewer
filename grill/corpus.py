@@ -502,16 +502,39 @@ def build_corpus(corpus_dir, seed: int = DEFAULT_SEED) -> dict:
 
 def load_cases(corpus_dir, split: str = "public") -> list[dict]:
     corpus_dir = Path(corpus_dir)
-    if split == "all":
-        return load_cases(corpus_dir, "public") + load_cases(corpus_dir, "private")
-    path = corpus_dir / split / "cases.jsonl"
-    if not path.exists():
-        raise FileNotFoundError(
-            f"corpus split not found: {path} — run `grill corpus build` first"
-        )
-    cases = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
-    for c in cases:
-        validate_case(c)
+    sides = ("public", "private") if split == "all" else (split,)
+    manifest = corpus_dir / "meta.json"
+    meta = json.loads(manifest.read_text(encoding="utf-8")) if manifest.exists() else None
+    if manifest.exists() and not isinstance(meta, dict):
+        raise ValueError("invalid corpus manifest")
+    cases = []
+    seen = set()
+    for side in sides:
+        if side not in ("public", "private"):
+            raise ValueError("unknown corpus split")
+        path = corpus_dir / side / "cases.jsonl"
+        if not path.exists():
+            raise FileNotFoundError(f"corpus split not found: {path} — run `grill corpus build` first")
+        raw = path.read_bytes()
+        rows = [json.loads(line) for line in raw.decode("utf-8").splitlines() if line.strip()]
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("id"), str):
+                raise ValueError("invalid case record")
+            validate_case(row)
+            key = row["id"].casefold()
+            if not key or key in seen:
+                raise ValueError("duplicate or empty case id")
+            seen.add(key)
+            if row.get("split") != side or not row.get("corpus_version"):
+                raise ValueError("missing version or wrong split")
+            if cases and row["corpus_version"] != cases[0]["corpus_version"]:
+                raise ValueError("mixed corpus versions")
+            cases.append(row)
+        if not rows or (meta is not None and (
+                meta.get("corpus_version") != rows[0]["corpus_version"] or
+                meta.get(side + "_count") != len(rows) or
+                meta.get(side + "_sha256") != hashlib.sha256(raw).hexdigest())):
+            raise ValueError("empty split or corpus manifest mismatch")
     return cases
 
 

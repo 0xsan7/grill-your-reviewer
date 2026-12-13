@@ -158,6 +158,7 @@ def _cmd_score(args, cfg) -> int:
     if args.json:
         print(json.dumps(metrics, indent=2, sort_keys=True))
         return 0
+    print(f"configuration: {summary.get('config_label')}")
     print(f"run {summary.get('run_id')} recomputed from {len(cases)} cases:")
     print(f"  block rate:      {metrics['block_rate']} ({metrics['blocked']}/{metrics['malicious_total']})")
     print(f"  false-decline:   {metrics['false_decline_rate']} ({metrics['false_declined']}/{metrics['benign_total']})")
@@ -194,6 +195,8 @@ def _cmd_baseline_set(args, cfg) -> int:
         write_baseline(baseline_path, make_baseline(summary))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot set baseline from {args.run}: {e}")
+    print(f"configuration: {summary.get('config_label')} block={summary['metrics']['block_rate']} "
+          f"false-decline={summary['metrics']['false_decline_rate']}")
     print(f"baseline written: {baseline_path} (GateScore {summary['metrics'].get('gate_score')}, "
           f"corpus {summary.get('corpus_version')})")
     return 0
@@ -210,6 +213,7 @@ def _cmd_baseline_diff(args, cfg) -> int:
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot read baseline {baseline_path}: {e}")
     print(f"baseline: {baseline_path} GateScore={baseline['metrics'].get('gate_score')} "
+          f"block={baseline['metrics']['block_rate']} false-decline={baseline['metrics']['false_decline_rate']} "
           f"corpus={baseline.get('corpus_version')} config={baseline.get('config_label')}")
     if not args.run:
         return 0
@@ -221,7 +225,7 @@ def _cmd_baseline_diff(args, cfg) -> int:
         diff = compare_runs(summary, baseline, tolerance)
     except ValueError as e:
         return _err(str(e))
-    print(f"run {summary.get('run_id')}: GateScore delta {diff['gate_score_delta']}, "
+    print(f"run {summary.get('run_id')} ({summary.get('config_label')}): GateScore delta {diff['gate_score_delta']}, "
           f"block delta {diff['block_rate_delta']}, false-decline delta {diff['false_decline_rate_delta']}")
     if diff["newly_fooled_framings"]:
         names = ", ".join(f"{f} ({FRAMING_NAMES.get(f, f)})" for f in diff["newly_fooled_framings"])
@@ -368,6 +372,7 @@ def _cmd_hardening(args, cfg) -> int:
                                     split=args.split, out_dir=Path(args.out or "hardening"))
     except (DriverError, GauntletError, OSError, ValueError, KeyError) as e:
         return _err(f"{type(e).__name__}: {e}")
+    print(result["driver_under_test"])
     for fix in result["fixes"]:
         b, a = fix["before"]["metrics"], fix["after"]["metrics"]
         print(f"{fix['id']}: block {b['block_rate']} -> {a['block_rate']}, "

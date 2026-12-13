@@ -81,6 +81,15 @@ class DashboardBoundary(unittest.TestCase):
         transcript.symlink_to(self.baseline_file)
         self.assertFalse(bool(self.request('/api/runs/api-run/cases/' + transcript.stem, 200)['transcript']))
 
+    def test_same_numbers_different_split(self):
+        lock = json.loads(self.baseline_file.read_text())
+        lock['split'] = 'private'
+        self.baseline_file.write_text(json.dumps(lock))
+        comparison = self.request('/api/runs/api-run', 200)['comparison']
+        self.assertIsNone(comparison['diff'])
+        self.assertIn('split', comparison['reason'])
+        self.assertIsNone(self.request('/api/baseline', 200)['latest_diff'])
+
     def test_comparison(self):
         self.start(GRILL_GATE_TOLERANCE='0.14')
         result = self.request('/api/baseline', 200)
