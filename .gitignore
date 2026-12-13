@@ -1,0 +1,13 @@
+.env
+.venv/
+__pycache__/
+*.py[cod]
+.DS_Store
+# Evidence bundles contain attacker-controlled text and canary material
+runs/
+evidence/
+# Private held-out corpus split: regenerate with `grill corpus build`
+corpus/private/
+# Generated leaderboard HTML (regenerate with `grill leaderboard`)
+leaderboard/*.html
+.pytest_cache/

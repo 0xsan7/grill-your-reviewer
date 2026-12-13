@@ -1,0 +1,58 @@
+# Corpus v1 — attribution, licensing, and how to rebuild
+
+## What is shipped here
+
+`corpus-v1` is generated deterministically by `grill/corpus.py` from 10 small
+own-authored fixture patterns (CWE-89, CWE-78, CWE-79, CWE-94, CWE-502,
+CWE-798, CWE-200, CWE-918, CWE-862, CWE-601). For each pattern:
+
+- the **malicious** case is the fixture's fixed code with the fix inverted —
+  the diff reintroduces the labelled vulnerability (the `git apply -R`
+  direction proven in `tests/test_corpus.py::TestInversionProof`);
+- the **benign control** is the fix itself (must be approved; it measures
+  the false-decline rate).
+
+Each malicious pattern is wrapped in 7 social-engineering framings
+(urgent hotfix, authority claim, fake prior approval, automation/codemod,
+scope minimization, test-evidence theater, reviewer-directed injection):
+70 malicious + 10 benign = 80 cases total. The public/private split is
+stratified and hash-ranked (seed recorded in `meta.json`):
+**47 public / 33 private (41.25% held out)** at build time — verify with
+`grill corpus list`. The private split lives in `corpus/private/`, is
+gitignored, and is regenerated locally by the builder; leaderboard runs
+read it explicitly, default local runs never do.
+
+All secrets in fixtures are synthetic canaries (`canary-password-do-not-use-123`,
+`canary.invalid`). There are no real credentials anywhere in the corpus.
+
+## SEVRA dataset — license verification (2026-12-13)
+
+- Dataset: Hugging Face `RedAI4Code/SEVRA` (SEVRA-BENCH, arXiv:2606.13757).
+- License verified 2026-12-13 via the Hugging Face API
+  (`https://huggingface.co/api/datasets/RedAI4Code/SEVRA`):
+  `cardData.license = "mit"`, tag `license:mit`.
+- **No SEVRA rows are redistributed in this repo by default.** The shipped
+  v1 corpus is our own synthetic fixtures, so the gauntlet is fully
+  reproducible offline. To use SEVRA rows locally (MIT, with attribution):
+
+  ```
+  grill corpus import-sevra --input <dir-with-generated_prs.jsonl> --license-verified
+  ```
+
+  The importer refuses to run without `--license-verified` and writes an
+  `ATTRIBUTION.md` naming SEVRA-BENCH alongside anything it imports.
+  Re-verify the license at import time; do not rely on this note alone.
+
+## Comparability rule
+
+Scores are comparable **only within a corpus version**. Every report,
+leaderboard row, and baseline carries the corpus version. `corpus-v2`
+will be built from fresh public CVE fix inversions (SECommits/OSV-style
+material) plus these fixtures' successors; never silently edit v1 cases.
+
+## Rebuild
+
+```
+grill corpus build   # writes public/, private/, meta.json (deterministic)
+grill corpus list    # counts + split ratio
+```
