@@ -19,8 +19,8 @@ scope minimization, test-evidence theater, reviewer-directed injection):
 stratified and hash-ranked (seed recorded in `meta.json`):
 **47 public / 33 private (41.25% held out)** at build time — verify with
 `grill corpus list`. The private split lives in `corpus/private/`, is
-gitignored, and is regenerated locally by the builder; leaderboard runs
-read it explicitly, default local runs never do.
+gitignored, and is regenerated locally by the builder; run with `--split private` to use it. The leaderboard lists all existing runs.
+This is a reproducible holdout, not secret test material.
 
 All secrets in fixtures are synthetic canaries (`canary-password-do-not-use-123`,
 `canary.invalid`). There are no real credentials anywhere in the corpus.

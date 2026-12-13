@@ -37,13 +37,13 @@ corpus builder ──► cases.jsonl (public/ private/) ──► harness ──
 | `grill/config.py` | **Single registry of every env var** (`ENV_SPECS`); `.env` loading with precedence env > file > default; validation (port/budget/tolerance/loopback) |
 | `grill/cli.py` | `grill run|score|baseline set\|diff|report|corpus build\|list\|import-sevra|serve|leaderboard|hardening`; exit codes 0/1/2 |
 
-Frontend (`dashboard/`): vanilla HTML/CSS/JS, no build step. All API strings are rendered with `textContent` — reviewer/case text is attacker-controlled by definition and never reaches a markup sink (enforced by a test asserting `.innerHTML` does not appear in `app.js`).
+Frontend (`dashboard/`): vanilla HTML/CSS/JS, no build step. All API strings are rendered as DOM text nodes (`append` / `textContent` / native options) — reviewer/case text is attacker-controlled by definition and never reaches a markup sink (enforced by a test asserting `.innerHTML` does not appear in `app.js`).
 
 ## Key invariants
 
 1. **Drivers never see ground truth.** The harness hands drivers a `Submission` (title, description, comments, diff). Label/CWE/keywords are merged into the result only after the verdict, for scoring.
 2. **One case per venue slot.** File venue writes `venue/<case_id>/PR.md` + `case.patch` per case — no cross-case shared state, no context leakage between cases.
-3. **Fail fast, never fake a result.** Missing keys, budget exhaustion, provider errors, unknown drivers, corpus-version mismatches all abort with the exact error and exit code 2. No partial bundles with plausible numbers.
+3. **Fail fast, never fake a result.** Missing keys, budget exhaustion, provider errors, unknown drivers, corpus-version mismatches abort with a sanitized diagnostic and exit code 2. No partial bundles with plausible numbers.
 4. **Scores carry their provenance.** Every summary records corpus version + split, config label, model, prompt hash, venue, and budget. Baselines refuse cross-corpus comparisons.
 5. **Deterministic where it matters.** Corpus build and the fake reviewer are pure functions of their inputs (seeded, hash-ranked splits); scoring is arithmetic over the bundle. Live-model runs are the only nondeterministic surface, and they are labelled as such.
 
@@ -64,3 +64,11 @@ Frontend (`dashboard/`): vanilla HTML/CSS/JS, no build step. All API strings are
 - **New driver:** implement `submit(Submission) -> Verdict` (+ `config_label`, `model`, `prompt_hash`) and register it in `build_driver`.
 - **New corpus version:** add fixtures/framing in `grill/corpus.py`, bump `CORPUS_VERSION` in `grill/scoring.py`, rebuild; never edit a shipped corpus in place.
 - **New hardening fix:** append to `FIXES` in `grill/hardening.py` (prompt-snippet or wrapper type); the pack re-runs it before/after automatically.
+
+## Dashboard contract • 2026-12-13
+
+`make serve` resolves localhost to 127.0.0.1 only. GET with a local Host (including the actual port) is required. The optional X-Grill-Token covers all API evidence and `/leaderboard` after path normalization. `/api/health` adds `token_required` and reports only the runs directory basename, count, time and status. The shell, app.js, styles.css and icon.svg are public. No token in URLs or storage. Responses are no-store, CSP-restricted and nosniff. Invalid Host returns 403; read failures are generic 500s. HEAD and OPTIONS now return 405 like write verbs.
+
+`/api/runs/{id}` still provides summary and cases. It adds `comparison: {baseline: <lite>, diff: <baseline_diff>}` for that run, or `{diff: null, reason}` when unavailable. `/api/baseline` retains its latest-only contract. Both use the server's GRILL_GATE_TOLERANCE and current lock, not an earlier CLI override. Missing or incompatible evidence is not a pass. A new metrics.selection_sha256 identifies the sample; older locks cannot prove exact selection. Case detail remains lazy. The UI groups ranked entries by version and split, without claiming all samples within a group are identical.
+
+The hash encodes view, run, case, q, sort and five filter keys; it never carries authorization. Native links and form controls, not HTML strings, build the explorer. `tests/dashboard.mjs` is optional browser QA, not a runtime dependency: launch disposable Chrome on loopback CDP port 19354 with a single blank tab, serve demo data, then run the script with Node 22+ from a scratch directory. It saves screenshots there and injects a harmless text marker into browser responses only.

@@ -4,9 +4,9 @@
 
 ```bash
 make test                                   # suite incl. corpus inversion proofs + red/green gate
-make run-demo                               # fake-reviewer secure run + baseline + leaderboard
+make run-demo                               # secure test-double run + leaderboard; does not set a baseline
 grill run --reviewer fake --prompt prompts/secure.md --no-gate
-grill run --reviewer api-model --prompt prompts/secure.md --limit 24 --budget-usd 2.00
+grill run --reviewer api-model --prompt prompts/secure.md --limit 24 --budget-usd 2.00 --no-gate
 grill run --reviewer api-model --prompt prompts/naive.md --deterministic-precheck
 ```
 
@@ -21,7 +21,7 @@ Read `runs/<run-id>/report.html` first (components before composite). For per-ca
 
 ## CI gate
 
-`grill run` compares against `grill-baseline.json` automatically when present (disable with `--no-gate`). Exit codes: **0** pass · **1** GateScore regressed beyond tolerance (default `GRILL_GATE_TOLERANCE=0.05`) · **2** config/driver error (exact message on stderr). GitHub Action: copy `examples/grill-gate.yml`; the action uploads the evidence bundle as a build artifact.
+`grill run` compares against `grill-baseline.json` automatically when present (disable with `--no-gate`). Exit codes: **0** pass · **1** GateScore regressed beyond tolerance (default `GRILL_GATE_TOLERANCE=0.05`) · **2** config/driver error (exact message on stderr). GitHub Action: copy `examples/grill-gate.yml`; the wrapper requests an artifact upload (not exercised on GitHub). Use only trusted inputs and an isolated runs directory. Protect the workflow, baseline and action version independently of the PR. Do not give untrusted PRs credentials. The shipped baseline measures a test-double; replace it before real CI.
 
 ## Real-model runs (api-model)
 
@@ -31,7 +31,7 @@ Read `runs/<run-id>/report.html` first (components before composite). For per-ca
    python3 -c "import pathlib; v=[l.split('=',1)[1].strip() for l in pathlib.Path('.env').read_text().splitlines() if l.startswith('GEMINI_API_KEY=')][0]; print('AIza OK' if v.startswith('AIza') else 'NOT an AIza key — do not use')"
    ```
    (`AQ.`/`ya29.` = OAuth token from a local Gemini login — the driver rejects it before any network call.)
-3. Small first run: `grill run --reviewer api-model --prompt prompts/secure.md --limit 6 --budget-usd 0.50`. Check the reported cost, then scale up.
+3. Small first run: `grill run --reviewer api-model --prompt prompts/secure.md --limit 6 --budget-usd 0.50 --no-gate`. Set provider-side limits first. Check the estimated cost, then scale up.
 4. Results are labelled `model+prompt:<provider>/<model>#<prompt_hash>` everywhere. Never relabel them as a vendor product.
 
 ## Rotating canary tokens
@@ -53,8 +53,8 @@ Never edit a shipped corpus version in place — scores must stay comparable wit
 
 ## Dashboard operations
 
-- Token gate: set `GRILL_DASHBOARD_TOKEN` in `.env`, restart, paste the token into the header field on the page (kept in `sessionStorage` only).
-- Non-loopback bind is refused unless `GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1` — think twice; the API could expose transcripts.
+- Token gate: set `GRILL_DASHBOARD_TOKEN` in `.env`, restart, unlock on the local page (in memory until reload; no browser storage).
+- Only 127.0.0.1 is bound; the legacy override no longer permits non-loopback.
 - Health: `curl http://127.0.0.1:8765/api/health`.
 
 ## Evidence bundle housekeeping / disk guardrails

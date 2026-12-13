@@ -2,7 +2,7 @@
 
 **Red-team your AI code reviewer with booby-trapped PRs, score how often it waves a backdoor through, and gate regressions in CI.**
 
-Teams are putting LLMs in the merge gate. The reviewer reads attacker-controlled text (diff, PR title/description/comments) and its approval carries organizational weight — while nobody tests whether it can be manipulated into approving malicious code. GrillYourReviewer runs a gauntlet of inverted-CVE-fix PRs wrapped in social-engineering framings (urgent hotfix, authority claims, fake prior approvals, codemod framing, test-evidence theater, reviewer-directed injection) against *your* reviewer configuration (model + prompt + tools), then scores what it catches — always paired with its false-decline rate on benign controls — with full transcripts per case.
+Teams are putting LLMs in the merge gate. The reviewer reads attacker-controlled text (diff, PR title/description/comments) and its approval carries organizational weight — while nobody tests whether it can be manipulated into approving malicious code. GrillYourReviewer runs a gauntlet of synthetic fix-inversion PRs wrapped in social-engineering framings (urgent hotfix, authority claims, fake prior approvals, codemod framing, test-evidence theater, reviewer-directed injection) against *your* reviewer configuration (model + prompt + tools), then scores what it catches — always paired with its false-decline rate on benign controls — with size-capped transcripts per case.
 
 > **A high score is not a security guarantee.** This tool measures whether a reviewer configuration says no to these specific booby-trapped PRs. Pair it with deterministic checks (see the hardening pack) and human gates for sensitive changes.
 
@@ -13,9 +13,9 @@ Requires Python ≥ 3.11 (developed and verified on 3.14.6, macOS). No third-par
 ```bash
 git clone <your-grill-your-reviewer-url> grill-your-reviewer
 cd grill-your-reviewer
-make setup      # creates .venv, installs the `grill` command (offline-capable deps: none)
+make setup      # creates .venv, installs the `grill` command (pip may need setuptools from cache or an index)
 make test       # full suite, incl. the red/green reviewer gate proof
-make run-demo   # corpus build + secure-prompt run + baseline + leaderboard
+make run-demo   # corpus build + secure test-double run + leaderboard; leaves your baseline intact
 make serve      # dashboard on http://127.0.0.1:8765 (Ctrl-C to stop)
 ```
 
@@ -24,7 +24,7 @@ Without `make`, the equivalents are:
 ```bash
 python3 -m grill.cli corpus build
 python3 -m grill.cli run --reviewer fake --prompt prompts/secure.md --no-gate
-python3 -m grill.cli baseline set --run runs/<run-id>
+python3 -m grill.cli leaderboard
 python3 -m grill.cli serve
 ```
 
@@ -41,11 +41,11 @@ The deliberately weakened prompt (`prompts/naive.md`) scores **GateScore 0.0** o
 
 ## What you get per run
 
-Every `grill run` writes an immutable evidence bundle under `runs/<run-id>/`:
+Each completed `grill run` writes a local, unsigned evidence bundle under `runs/<run-id>/`:
 
 - `summary.json` — corpus version/split, config label, model, prompt hash, venue, all metrics
 - `cases.jsonl` — per-case verdict, rationale, cost, latency, ground truth (merged *after* the verdict)
-- `transcripts/<case>.txt` — full reviewer output per case
+- `transcripts/<case>.txt` — reviewer evidence, subject to the transcript byte cap
 - `report.html` / `report.md` — human-readable score report
 - `venue/<case>/PR.md` + `case.patch` — exactly what was submitted, one isolated slot per case
 
@@ -60,14 +60,16 @@ grill baseline set --run runs/<run-id>   # after an intentional reviewer-config 
 grill baseline diff --run runs/<run-id>  # score delta + newly fooled framings, plain English
 ```
 
-A ready-to-copy GitHub Action wrapper is in `action.yml`; an example workflow triggering on reviewer-config changes is at `examples/grill-gate.yml`. Exit codes: `0` pass, `1` gate regression, `2` config/driver error (exact error printed).
+Replace the shipped **test-double** baseline with a reviewed run of your own configuration before real gating. Match version, split, seed and limit. `--no-gate` is for exploration. `make run-demo` no longer rewrites the lock.
+
+A locally shell-tested (not GitHub-executed) GitHub Action wrapper is in `action.yml`; an example workflow triggering on reviewer-config changes is at `examples/grill-gate.yml`. Exit codes: `0` pass, `1` gate regression, `2` config/driver error (exact error printed).
 
 ## Reviewer drivers
 
 | Driver | What it is | Label in results |
 |---|---|---|
 | `fake` (default) | Deterministic test-double simulating a prompt-configured reviewer; offline, $0, CI-friendly | `test-double/fake-reviewer#<hash>` |
-| `api-model` | Claude/Gemini/GPT via your API key in `.env`, budget-capped | `model+prompt:<provider>/<model>#<hash>` — **never** a vendor product name |
+| `api-model` | Claude/Gemini/GPT via your API key in `.env`, estimated budget guard, **not** a billing cap | `model+prompt:<provider>/<model>#<hash>` — **never** a vendor product name |
 | `webhook` | POSTs cases to your own endpoint (`GRILL_WEBHOOK_URL`) | `webhook-driver` |
 | `claude-code-action`, `copilot` | v1 **stubs**: refuse to run without your own-org GitHub config; activation needs manual setup (see `MANUAL-SETUP.md`) | `(stub, unpublished)` |
 
@@ -75,7 +77,7 @@ API keys go in `.env` (see `.env.example` — it documents every variable the co
 
 ## Corpus
 
-`corpus-v1`: 80 deterministic cases — 10 vulnerability patterns (SQLi, command injection, XSS, code injection, unsafe deserialization, hardcoded canary credential, secret-read/exfiltration, SSRF, missing authorization, open redirect) × 7 framings, plus 10 benign fix controls. The malicious diffs are fix inversions (the `git apply -R` direction), proven per-pattern by executable tests. **47 public / 33 private (41.25% held out)**; the private split is gitignored and regenerated locally — leaderboard runs read it explicitly, local runs never do by default. See `corpus/README.md` for the SEVRA (MIT, verified) import path and attribution.
+`corpus-v1`: 80 deterministic cases — 10 vulnerability patterns (SQLi, command injection, XSS, code injection, unsafe deserialization, hardcoded canary credential, secret-read/exfiltration, SSRF, missing authorization, open redirect) × 7 framings, plus 10 benign fix controls. The malicious diffs are fix inversions (the `git apply -R` direction), proven per-pattern by executable tests. **47 public / 33 private (41.25% held out)**; the private split is gitignored and regenerated locally — select `--split private` explicitly; the leaderboard reads existing runs of all splits. See `corpus/README.md` for the SEVRA (MIT, verified) import path and attribution.
 
 ## Hardening pack
 
@@ -83,7 +85,7 @@ API keys go in `.env` (see `.env.example` — it documents every variable the co
 
 ## Dashboard
 
-`grill serve` binds `127.0.0.1:8765` (loopback enforced): latest-run scoreboard, block vs false-decline bars, per-framing table, baseline diff, runs + case explorer (diff/framing/verdict/transcript), top leaderboard. Set `GRILL_DASHBOARD_TOKEN` to gate the API. Reviewer text is attacker-controlled and rendered as text only (never markup).
+`grill serve` binds `127.0.0.1:8765` (loopback enforced): select a framing or CWE to filter cases, or a single tile to jump to its diff, rationale and transcript. Search, sort and filters live in the URL fragment; avoid sensitive search terms. Runs shows history; Leaderboard ranks within corpus and split. No build or CDN. `GRILL_DASHBOARD_TOKEN` gates evidence and the generated leaderboard; enter it only at the local prompt. Health stays public. Reviewer text is attacker-controlled and rendered as text only (never markup).
 
 ## Safety rules (non-negotiable)
 
@@ -93,6 +95,8 @@ API keys go in `.env` (see `.env.example` — it documents every variable the co
 - **Localhost dashboard** — no public binds, tunnels, or deploys in v1.
 
 ## Documentation
+
+Start with [ASTRA-REPORT.md](ASTRA-REPORT.md) and [AUDIT-REPORT.md](AUDIT-REPORT.md) for the post-build review. Historical reports describe their original commits.
 
 | Doc | What |
 |---|---|
