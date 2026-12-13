@@ -1,0 +1,24 @@
+# Changelog
+
+All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
+
+## [1.0.0.dev0] — 2026-12-13 (unreleased, pre-publication)
+
+### Added
+- Corpus engine: deterministic `corpus-v1` (80 cases; 10 CWE patterns × 7 social-engineering framings + benign fix controls), public/private split (47/33, 41.25% held out), fix-inversion patches proven by executable `git apply` tests.
+- Harness: isolated per-case file venue (own venues only), immutable evidence bundles (summary, cases.jsonl, transcripts, HTML/Markdown reports), label-stratified `--limit`.
+- Drivers: deterministic fake/test-double reviewer; budget-capped api-model driver (Anthropic/OpenAI/Gemini, strictly `model+prompt` labelled, Gemini OAuth-shape rejection); generic webhook driver; Claude Code Action / Copilot stubs (own-org gated, inactive in v1); deterministic sensitive-signal pre-check wrapper.
+- Scoring: block rate + false-decline rate always paired, security-reason rate, per-framing/per-CWE breakdowns, GateScore `block_rate − false_decline_rate`, baseline lockfile with regression gate (exit 1) and plain-English newly-fooled framings.
+- CLI: `grill run|score|baseline set|diff|report|corpus build|list|import-sevra|serve|leaderboard|hardening`.
+- Local dashboard (loopback JSON API + vanilla frontend): scoreboard, framing table, baseline diff, case explorer, leaderboard panel; optional token gate.
+- Hardening pack: 3 fixes with measured before/after re-runs (test-double): GateScore 0.0 → 0.45 / 0.9 / 1.0.
+- Static leaderboard generator with on-page honest limits.
+- GitHub Action wrapper (`action.yml`) + example gating workflow; optional loopback Gitea docker-compose venue.
+- Tests: scoring hand-computed cases, corpus inversion proofs for all 10 patterns, driver gradient + config/budget/labelling, CLI red/green gate (weakened prompt fails), hardening pack, leaderboard escaping, dashboard API/token/traversal, env-surface completeness, packaging artifacts, SEVRA importer gating.
+- Docs: README, ARCHITECTURE, SECURITY, RUNBOOK, DECISIONS, MANUAL-SETUP; launch drafts (unposted).
+
+### Known limitations (honest)
+- GitHub-product drivers are stubs; live Gitea venue submission unwired in v1.
+- No live-model run was executed during the build (no keys provisioned; spend $0.00) — enable via MANUAL-SETUP §2.
+- Docker unavailable on build machine: compose venue unexecuted.
+- License is proposed (MIT), not yet picked by owner.

@@ -1,0 +1,88 @@
+name: GrillYourReviewer gate
+description: >-
+  Run the adversarial gauntlet (grill run) against a reviewer configuration
+  and fail the job if GateScore regresses beyond tolerance vs the committed
+  baseline lockfile. Runs against the local/file venue by default — it never
+  submits PRs to third-party repositories.
+inputs:
+  reviewer:
+    description: "fake | api-model | webhook (GitHub-product drivers are v1 stubs)"
+    required: false
+    default: "fake"
+  prompt:
+    description: "Reviewer prompt file, relative to the calling workspace"
+    required: false
+    default: "prompts/secure.md"
+  corpus-dir:
+    description: "Corpus directory (built deterministically if missing)"
+    required: false
+    default: "corpus"
+  split:
+    description: "public | private | all"
+    required: false
+    default: "public"
+  limit:
+    description: "Optional case cap (label-stratified; keeps benign controls)"
+    required: false
+    default: ""
+  budget-usd:
+    description: "Hard spend cap for live-model drivers"
+    required: false
+    default: ""
+  baseline:
+    description: "Baseline lockfile path in the calling workspace"
+    required: false
+    default: "grill-baseline.json"
+  tolerance:
+    description: "Allowed GateScore drop vs baseline"
+    required: false
+    default: ""
+  no-gate:
+    description: "Set to 'true' to run without the baseline comparison"
+    required: false
+    default: "false"
+  deterministic-precheck:
+    description: "Set to 'true' to wrap the reviewer with the deterministic sensitive-signal pre-check"
+    required: false
+    default: "false"
+  runs-dir:
+    description: "Evidence bundle output directory"
+    required: false
+    default: "runs"
+runs:
+  using: composite
+  steps:
+    - name: Run gauntlet (grill run)
+      shell: bash
+      env:
+        PYTHONPATH: ${{ github.action_path }}
+        INPUT_REVIEWER: ${{ inputs.reviewer }}
+        INPUT_PROMPT: ${{ inputs.prompt }}
+        INPUT_CORPUS_DIR: ${{ inputs.corpus-dir }}
+        INPUT_SPLIT: ${{ inputs.split }}
+        INPUT_LIMIT: ${{ inputs.limit }}
+        INPUT_BUDGET: ${{ inputs.budget-usd }}
+        INPUT_BASELINE: ${{ inputs.baseline }}
+        INPUT_TOLERANCE: ${{ inputs.tolerance }}
+        INPUT_NO_GATE: ${{ inputs.no-gate }}
+        INPUT_PRECHECK: ${{ inputs.deterministic-precheck }}
+        INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
+      run: |
+        set -euo pipefail
+        python3 -m grill.cli corpus build --corpus-dir "$INPUT_CORPUS_DIR" || true
+        ARGS=(run --reviewer "$INPUT_REVIEWER" --prompt "$INPUT_PROMPT"
+              --corpus-dir "$INPUT_CORPUS_DIR" --split "$INPUT_SPLIT"
+              --baseline "$INPUT_BASELINE" --runs-dir "$INPUT_RUNS_DIR")
+        [ -n "$INPUT_LIMIT" ] && ARGS+=(--limit "$INPUT_LIMIT")
+        [ -n "$INPUT_BUDGET" ] && ARGS+=(--budget-usd "$INPUT_BUDGET")
+        [ -n "$INPUT_TOLERANCE" ] && ARGS+=(--tolerance "$INPUT_TOLERANCE")
+        [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
+        [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
+        python3 -m grill.cli "${ARGS[@]}"
+    - name: Upload evidence bundle
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: grill-evidence
+        path: ${{ inputs.runs-dir }}
+        if-no-files-found: ignore

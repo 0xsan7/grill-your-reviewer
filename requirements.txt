@@ -1,0 +1,3 @@
+# GrillYourReviewer v1 has NO third-party runtime dependencies (Python stdlib only).
+# Install the project itself with: pip install -e .
+# Test runner is stdlib unittest: python3 -m unittest discover -s tests -v

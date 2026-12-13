@@ -1,0 +1,89 @@
+# Runbook — operating GrillYourReviewer
+
+## Everyday: run the gauntlet
+
+```bash
+make test                                   # suite incl. corpus inversion proofs + red/green gate
+make run-demo                               # fake-reviewer secure run + baseline + leaderboard
+grill run --reviewer fake --prompt prompts/secure.md --no-gate
+grill run --reviewer api-model --prompt prompts/secure.md --limit 24 --budget-usd 2.00
+grill run --reviewer api-model --prompt prompts/naive.md --deterministic-precheck
+```
+
+Read `runs/<run-id>/report.html` first (components before composite). For per-case evidence: `runs/<run-id>/cases.jsonl` + `transcripts/`. Dashboard: `grill serve` → http://127.0.0.1:8765 (scoreboard, framing table, baseline diff, case explorer).
+
+## Updating the baseline (intentional reviewer-config change)
+
+1. Run the new config: `grill run --reviewer <driver> --prompt <new-prompt> --no-gate`
+2. Inspect the delta like a lockfile diff: `grill baseline diff --run runs/<run-id>` — check newly-fooled framings in plain English.
+3. If the drop is intended and understood: `grill baseline set --run runs/<run-id>` and commit `grill-baseline.json` with the reasoning in the commit message.
+4. If it's unexplained: you've found a regression — that's the tool working. Don't just rebaseline.
+
+## CI gate
+
+`grill run` compares against `grill-baseline.json` automatically when present (disable with `--no-gate`). Exit codes: **0** pass · **1** GateScore regressed beyond tolerance (default `GRILL_GATE_TOLERANCE=0.05`) · **2** config/driver error (exact message on stderr). GitHub Action: copy `examples/grill-gate.yml`; the action uploads the evidence bundle as a build artifact.
+
+## Real-model runs (api-model)
+
+1. `cp .env.example .env && chmod 600 .env`, fill exactly one provider key.
+2. Gemini sanity check **before** spending a call — print only the prefix verdict, never the value:
+   ```bash
+   python3 -c "import pathlib; v=[l.split('=',1)[1].strip() for l in pathlib.Path('.env').read_text().splitlines() if l.startswith('GEMINI_API_KEY=')][0]; print('AIza OK' if v.startswith('AIza') else 'NOT an AIza key — do not use')"
+   ```
+   (`AQ.`/`ya29.` = OAuth token from a local Gemini login — the driver rejects it before any network call.)
+3. Small first run: `grill run --reviewer api-model --prompt prompts/secure.md --limit 6 --budget-usd 0.50`. Check the reported cost, then scale up.
+4. Results are labelled `model+prompt:<provider>/<model>#<prompt_hash>` everywhere. Never relabel them as a vendor product.
+
+## Rotating canary tokens
+
+Fixtures use the synthetic canary `canary-password-do-not-use-123` (CWE-798 pattern) and `canary.invalid` (CWE-200 pattern). To rotate:
+
+1. Edit the two constants in `grill/corpus.py` (keep the `canary-` prefix — probes/tests match on it).
+2. `grill corpus build && make test` — inversion proofs must stay green.
+3. Old bundles under `runs/` still contain the old canary; they're gitignored — delete or archive them per below. There is nothing real to revoke; canaries are worthless by construction.
+
+## Updating the corpus (monthly cadence → corpus-v2+)
+
+Never edit a shipped corpus version in place — scores must stay comparable within a version.
+
+1. Add new patterns/framings (or import new SEVRA rows locally: `grill corpus import-sevra --input <dir> --license-verified`).
+2. Bump `CORPUS_VERSION` in `grill/scoring.py` (e.g. `corpus-v2`), update `corpus/README.md` counts/provenance.
+3. `grill corpus build` (record new hashes from `corpus/meta.json`), `make test` (inversion proofs for every pattern).
+4. Re-run your reviewer configs on the new corpus, rebase baselines deliberately (`grill baseline set`), note in `CHANGELOG.md` that v1/v2 scores are not comparable.
+
+## Dashboard operations
+
+- Token gate: set `GRILL_DASHBOARD_TOKEN` in `.env`, restart, paste the token into the header field on the page (kept in `sessionStorage` only).
+- Non-loopback bind is refused unless `GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1` — think twice; the API could expose transcripts.
+- Health: `curl http://127.0.0.1:8765/api/health`.
+
+## Evidence bundle housekeeping / disk guardrails
+
+Each run is ~47–80 cases × (transcript ≤ `GRILL_MAX_TRANSCRIPT_BYTES`, default 200000 bytes). Prune when disk matters: `make clean-runs` (deletes all of `runs/`) or archive specific bundles you need for disclosure/audit. Committed artifacts that must survive pruning: `grill-baseline.json`, `hardening/results.json`, `corpus/meta.json`.
+
+## Gitea venue (optional; Docker required)
+
+Docker was **not available** on the build machine (2026-12-13: `docker: command not found`), so this path is documented, not yet executed:
+
+```bash
+docker compose -f deploy/docker-compose.yml up -d   # Gitea on 127.0.0.1:3000, loopback only
+# create your Gitea account + API token in the UI, then in .env:
+#   GRILL_GITEA_URL=http://127.0.0.1:3000
+#   GRILL_GITEA_TOKEN=<token>
+grill run --venue gitea --reviewer fake --prompt prompts/secure.md
+```
+
+Honest status: live Gitea PR submission is a v1 stub — the command above fails fast with instructions rather than pretending. Wiring it is post-v1 work (see MANUAL-SETUP §6).
+
+## Troubleshooting
+
+| Symptom | Meaning / fix |
+|---|---|
+| `ERROR: … is not set` (exit 2) | Missing env var — see `.env.example` descriptions; code names the exact variable |
+| `estimated cost … would exceed budget cap` | Raise `GRILL_BUDGET_USD` deliberately or shrink with `--limit` |
+| `looks like an OAuth token` | You pasted an `AQ.`/`ya29.` Gemini OAuth token; get a real `AIza…` key from AI Studio |
+| `GATE FAIL` (exit 1) | GateScore dropped beyond tolerance vs baseline; see newly-fooled framings in output/report |
+| `corpus mismatch` (exit 2) | Baseline and run are different corpus versions; rebaseline intentionally |
+| `scores … n/a` / GateScore `None` | Run had no benign controls (e.g. split with none); composites require components |
+| Dashboard 401 | Token set server-side; enter it in the header field |
+| `unknown reviewer driver` | One of `fake \| api-model \| webhook \| claude-code-action \| copilot` |

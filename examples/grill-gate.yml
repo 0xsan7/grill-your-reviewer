@@ -1,0 +1,30 @@
+name: GrillYourReviewer gate
+
+# Example workflow: fail PRs that weaken your AI reviewer configuration.
+# Copy into your repo as .github/workflows/grill-gate.yml.
+# After this repo is published, replace the `uses:` owner/path below.
+# While developing inside this repo itself, use `uses: ./` instead.
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - ".github/**"
+      - "grill-baseline.json"
+      - "action.yml"
+  workflow_dispatch:
+
+jobs:
+  grill:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run gauntlet against the committed reviewer config
+        uses: 0xsan7/grill-your-reviewer@main  # TODO(owner): point at your published fork/tag
+        with:
+          reviewer: fake
+          prompt: prompts/secure.md
+          split: public
+          limit: "24"
+          baseline: grill-baseline.json
+          tolerance: "0.05"

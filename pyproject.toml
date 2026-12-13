@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "grill-your-reviewer"
+version = "1.0.0.dev0"
+description = "Adversarial gauntlet (red team + CI gate) for AI code reviewers: booby-trapped PRs, scored verdicts, transcripts, hardening fixes."
+readme = "README.md"
+requires-python = ">=3.11"
+# License is PROPOSED (MIT) — owner picks at publication. See LICENSE.proposed.md.
+license = {text = "MIT (PROPOSED)"}
+authors = [{name = "0xsan7"}]
+keywords = ["ai-code-review", "red-team", "ci", "security-eval", "llm"]
+dependencies = []
+
+[project.scripts]
+grill = "grill.cli:main"
+
+[tool.setuptools]
+packages = ["grill"]
