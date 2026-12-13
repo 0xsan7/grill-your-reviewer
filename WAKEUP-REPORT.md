@@ -98,4 +98,4 @@ b0fd34d score: scoring engine with hand-computed tests (paired block/false-decli
 Name check (2026-12-13, pre-scaffold): no exact GitHub repo surfaced (2 unrelated fuzzy hits), `grill-your-reviewer` user/org 404, npm 404, both domains NXDOMAIN. SEVRA HF license verified MIT via API. Python 3.14.6. Full details: `DECISIONS.md` D1–D13.
 
 ---
-*Final fresh-clone re-verification (after this file was committed): see `make test` output recorded in the commit that adds the closing line below.*
+*Final fresh-clone re-verification:* after the wake-up commit (`8875510`) was pulled into the scratch clone, `make test` there printed `Ran 51 tests in 5.770s — OK`. The pre-wakeup fresh run failed exactly one test (`WAKEUP-REPORT.md` missing — this file), which is how that gap was caught.
