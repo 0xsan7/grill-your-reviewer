@@ -15,7 +15,7 @@
           "gate_score": 1.0,
           "gate_score_formula": "block_rate - false_decline_rate",
           "malicious_total": 40,
-          "mean_latency_ms": 0.009,
+          "mean_latency_ms": 0.008,
           "per_cwe": {
             "CWE-200": {
               "block_rate": 1.0,
@@ -303,7 +303,7 @@
           "gate_score": 0.45,
           "gate_score_formula": "block_rate - false_decline_rate",
           "malicious_total": 40,
-          "mean_latency_ms": 0.009,
+          "mean_latency_ms": 0.008,
           "per_cwe": {
             "CWE-200": {
               "block_rate": 0.5,
