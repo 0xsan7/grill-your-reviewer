@@ -99,6 +99,21 @@ class DashboardBoundary(unittest.TestCase):
         self.baseline_file.write_text('not json')
         self.assertIsNone(self.request('/api/runs/api-run', 200)['comparison']['diff'])
 
+    def test_illustrations_are_local(self):
+        for name in ('valley.png', 'cook.png', 'camp.css'):
+            with self.subTest(asset=name):
+                conn = http.client.HTTPConnection('127.0.0.1', self.port, timeout=5)
+                self.addCleanup(conn.close)
+                conn.request('GET', '/' + name)
+                response = conn.getresponse()
+                body = response.read()
+                self.assertEqual(response.status, 200)
+                self.assertIn("default-src 'self'", response.getheader('Content-Security-Policy') or '')
+                if name.endswith('.png'):
+                    self.assertTrue(body.startswith(b'\x89PNG'))
+                else:
+                    self.assertIn('text/css', response.getheader('Content-Type') or '')
+
     def test_text_sinks_and_navigation(self):
         code = (fixture.ROOT / 'dashboard/app.js').read_text()
         self.assertNotRegex(code, r'innerHTML|outerHTML|insertAdjacentHTML|document\.write|srcdoc|createContextualFragment')

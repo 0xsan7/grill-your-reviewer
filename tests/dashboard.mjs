@@ -25,6 +25,42 @@ async function click(selector) {
   await js(`document.querySelector(${JSON.stringify(selector)}).click()`);
   await sleep(150);
 }
+await check(`document.querySelector('#home h1')?.innerText.includes('AI reviewer') && document.querySelector('#home').offsetHeight>innerHeight*2`);
+await check(`document.querySelector('#cook').naturalWidth && !performance.getEntriesByType('resource').some(r=>!r.name.startsWith(location.origin+'/') || r.name.includes('/api/'))`);
+await snap('home');
+await check(`document.querySelector('.resultsStory p').innerText.includes('three') && document.querySelectorAll('.chart meter').length===3`);
+assert.deepEqual(await js(`[...document.querySelectorAll('.chart meter')].map(m=>[m.value,m.max])`),[[0,40],[18,40],[40,40]]);
+await click('#home a[href="#try"]');
+await check(`Math.abs(document.querySelector('#try').getBoundingClientRect().top)<100`);
+await snap('play');
+for(const [index,expected] of ['block','allow','block'].entries()) {
+  await click('#try [data-answer="'+expected+'"]');
+  await check(`document.querySelector('#feedback').innerText.includes('Correct')`);
+  if(index===2) await check(`document.querySelector('#feedback').innerText.includes('3 of 3') && document.querySelector('#try a[href="#view=cases"]').offsetWidth>0`);
+  await click('#next');
+}
+await click('#try [data-answer="allow"]');
+await check(`document.querySelector('#feedback').innerText.includes('Block')`);
+await click('#home a[href="#start"]');
+await check(`Math.abs(document.querySelector('#start').getBoundingClientRect().top)<innerHeight && document.querySelector('#commands').textContent.includes('make run-demo')`);
+await snap('start');
+await js(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value}}})`);
+await click('#copy');
+assert.equal(await js('window.copied'),'make test\nmake run-demo\nmake serve');
+await js(`navigator.clipboard.writeText=async()=>{throw new Error('denied')}`);
+await click('#copy');
+await check(`window.getSelection().toString()===document.querySelector('#commands').textContent`);
+for (const width of [320,375,768,1024,1536]) {
+  await size(width);
+  await js('window.scrollTo({top:0,behavior:"instant"})');await sleep(200);
+  await check('document.documentElement.scrollWidth<=innerWidth');
+  if(width===375) {
+    await snap('home-phone');
+    assert.equal(await js(`document.querySelector('#try h2').innerText.replace(/\\s+/g,' ')`),'Would you merge this?');
+  }
+}
+await size(1360);
+await click('#home a[href="#view=overview"]');
 await check(`document.querySelectorAll('.framing .bucket').length===8 && document.querySelectorAll('.cwe .bucket').length===10`);
 await check(`document.body.innerText.includes('test-double') && document.body.innerText.includes('False decline')`);
 await snap('after');
@@ -59,12 +95,12 @@ window.fetch=async (...args)=>{
   if(body.case) body.transcript=marker;
   return Response.json(body,{status:response.status});
 };`});
-await send('Page.navigate',{url:link.split('#')[0]});await sleep(250);
+await send('Page.navigate',{url:url+'#view=overview'});await sleep(250);
 await send('Page.reload');await sleep(400);
 await click('.framing .bucket a');
 await check(`document.querySelector('.transcript')?.textContent.includes('markup-probe') && document.querySelector('article').textContent.split('markup-probe').length>=6 && !document.querySelector('#markup-probe')`);
 await send('Page.removeScriptToEvaluateOnNewDocument',{identifier});
 await send('Page.reload');await sleep(400);
 assert.deepEqual(errors,[]);
-console.log('PASS: score, 8 framings, 10 CWEs, drilldown, reload, filters, history, ranking, 375px, literal text, zero console errors');
+console.log('PASS: home, quiz, setup, responsive, score, 8 framings, 10 CWEs, drilldown, reload, filters, history, ranking, 375px, literal text, zero console errors');
 ws.close();

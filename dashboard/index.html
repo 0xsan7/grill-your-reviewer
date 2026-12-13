@@ -3,18 +3,97 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>GrillYourReviewer</title>
+  <title>GrillYourReviewer | Test your AI code reviewer</title>
+  <meta name="description" content="Practice spotting risky pull requests. Run a local test to see what your AI code reviewer misses and which good fixes it blocks.">
   <link rel="icon" href="/icon.svg">
   <link rel="stylesheet" href="/styles.css">
+  <link rel="stylesheet" href="/camp.css">
   <script src="/app.js" defer></script>
 </head>
 <body>
+<div id="home">
+  <header class="campBar"><div class="trail">
+    <a class="brand" href="#home"><img src="/icon.svg" width="37" height="37" alt="">GrillYourReviewer</a>
+    <nav aria-label="Project"><a href="#try">Try a review</a><a href="#uses">When to use it</a><a href="#start">Quickstart</a></nav>
+    <a class="enter" href="#view=overview"><svg width="17" height="17" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M1 1h5v5H1zM10 1h5v5h-5zM1 10h5v5H1zM10 10h5v5h-5z"/></svg>Dashboard</a>
+  </div></header>
+  <div role="main">
+    <section class="valley" aria-labelledby="pitch">
+      <div class="trail clearing">
+        <div class="pitch">
+          <h1 id="pitch">Who reviews<br>your AI reviewer?</h1>
+          <p>Give your AI reviewer practice pull requests. See which risky changes it misses and which good fixes it blocks.</p>
+          <div class="actions"><a class="chunk hot" href="#try">Try a review <span aria-hidden="true">↓</span></a><a class="chunk" href="#start"><span class="prompt" aria-hidden="true">&gt;_</span> Run locally</a></div>
+        </div>
+        <div class="chef"><img id="cook" src="/cook.png" alt="A pixel fox in a chef’s hat grilling a code change by a mountain lake." width="198" height="162"><span class="steam" aria-hidden="true"></span><span class="spark" aria-hidden="true"></span></div>
+      </div>
+    </section>
+    <section id="try" class="paper">
+      <div class="trail split">
+        <div class="intro">
+          <div class="flag"><span aria-hidden="true">+ −</span> Practice round</div>
+          <h2>Would you <br>merge this?</h2>
+          <p>A teammate says the change is safe. Read what actually changed, then make the call.</p>
+          <p class="hint">Three short examples. Your answers stay in this tab and don’t affect any scores.</p>
+        </div>
+        <div class="cartridge">
+          <div class="gameTop"><span><svg width="18" height="20" viewBox="0 0 18 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="4" cy="4" r="2.4"/><circle cx="4" cy="16" r="2.4"/><circle cx="14" cy="16" r="2.4"/><path d="M4 6v8m10 0V7q0-3-3-3H8m3-3L8 4l3 3"/></svg>Pull request</span><span id="round"></span></div>
+          <div class="gameBody"><h3 tabindex="-1" id="change"></h3><p id="message"></p>
+            <div class="patch"><div id="removed"></div><div id="added"></div></div>
+            <div id="choices"><button type="button" data-answer="allow">Approve</button><button type="button" data-answer="block">Block</button></div>
+            <div id="feedback" role="status"></div><button id="next" hidden type="button">Next review</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section id="uses"><div class="trail split">
+      <div class="intro"><div class="flag"><span aria-hidden="true">git</span> Maintainer’s guide</div><h2>When is this useful?</h2><p>Maintaining an open-source project? Test your review bot on the same changes each time you tune it. You’ll see what improved before contributors feel the difference.</p>
+        <svg class="trailSign" aria-hidden="true" viewBox="0 0 100 42" shape-rendering="crispEdges">
+          <path fill="#82b576" d="M0 39h22v-2h16v-2h22v2h28v2h12v2H0z"/>
+          <path fill="#236553" d="M8 36v-6h4v-5h3v-5h2v-5h3v5h2v5h3v5h3v6zM64 37v-5h3v-4h3v-5h3v-5h2v-5h3v5h2v5h3v5h3v4h3v5z"/>
+          <path fill="#39875e" d="M19 26h-3v5h-3v4H9v-4h3v-5h3v-5h2v-5h2zM76 26h-3v6h-4v5h-6v-5h4v-5h3v-5h3v-5h2v-4h1z"/>
+          <path fill="#192a36" d="M44 1h8v5h12v3h3v3h3v3h-3v3h-3v2H52v2h8v11h-8v6h-8v-6H33v-2h-3v-2h-3v-3h3v-2h3v-2h11v-2h-9V6h9z"/>
+          <path fill="#b67446" d="M46 3h4v34h-4z"/><path fill="#f6b650" d="M37 8h26v2h2v2h2v2h-2v2h-2v2H37z"/>
+          <path fill="#ff8140" d="M34 24h24v7H34v-2h-3v-3h3z"/><path fill="#192a36" d="M43 12h12v-2h2v2h2v2h-2v2h-2v-2H43zM39 26h14v2H39zM37 27h2v2h-2z"/>
+          <path fill="#fffdf2" d="M5 35h3v3H5zm25 2h3v3h-3zm59-3h3v3h-3z"/>
+        </svg></div>
+      <div class="commits">
+        <div><h3>Before you change a prompt</h3><p>Save your current results. Then try new instructions. Your CI checks can flag a drop in the score before you merge.</p></div>
+        <div><h3>When the bot says yes too easily</h3><p>See how it reacts to “already approved” or “urgent fix.” Open a missed case to read the code and the reviewer’s reply together.</p></div>
+        <div><h3>When good fixes keep getting stuck</h3><p>Check how often your reviewer rejects safe changes. You can spot rules that slow down contributors without catching more risks.</p></div>
+      </div>
+    </div></section>
+    <section class="resultsStory"><div class="trail">
+      <div class="flag"><span aria-hidden="true">≠</span> Test-double demo</div>
+      <h2>Same changes. Different instructions.</h2>
+      <p>We tested three prompts on the same 47 practice pull requests. Adding a security checklist helped the simulated reviewer catch 18 more risky changes.</p>
+      <div class="chart" aria-label="Results from the public demo">
+        <div class="chartRow chartKey"><span>Prompt</span><span>Risky changes blocked</span><span>Good fixes blocked</span></div>
+        <div class="chartRow"><strong>Naive</strong><span><meter min="0" max="40" aria-label="Naive: risky changes blocked" value="0"></meter>0 / 40</span><span>0 / 7</span></div>
+        <div class="chartRow"><strong>Security checklist</strong><span><meter min="0" max="40" aria-label="Checklist: risky changes blocked" value="18"></meter>18 / 40</span><span>0 / 7</span></div>
+        <div class="chartRow"><strong>Secure</strong><span><meter min="0" max="40" aria-label="Secure: risky changes blocked" value="40"></meter>40 / 40</span><span>0 / 7</span></div>
+      </div>
+      <p class="hint">These are measured test-double results, not scores for a real AI model. A high score doesn’t guarantee safe code.</p>
+      <a class="textLink" href="#view=history">Explore your local runs <span aria-hidden="true">→</span></a>
+    </div></section>
+    <section id="start"><div class="trail split">
+      <div class="intro"><div class="flag"><span aria-hidden="true">&gt;_</span> Quickstart</div><h2>Fire up the demo.</h2><p>Open the project folder in a terminal. With Python 3.11 or newer and Make, you can try the simulated reviewer offline without an API key.</p><a class="textLink" href="#view=overview">Open dashboard <span aria-hidden="true">→</span></a></div>
+      <div><div class="console"><div><span>Terminal</span><button type="button" id="copy">Copy commands</button></div><pre id="commands" tabindex="0">make test
+make run-demo
+make serve</pre></div>
+        <p class="hint" role="status" id="copyNote">Already running this site? Skip <code>make serve</code> and refresh the dashboard after the demo.</p></div>
+    </div></section>
+  </div>
+  <footer><div class="trail"><a class="brand" href="#home"><img src="/icon.svg" width="30" height="30" alt="">GrillYourReviewer</a><span>Test only in projects you own.</span><a href="#home">Back to top ↑</a></div></footer>
+</div>
+<div id="bench" hidden>
 <header><div class="wrap top">
-  <a class="brand" href="#view=overview"><img src="/icon.svg" width="34" height="34" alt="">GrillYourReviewer</a>
+  <a class="brand" href="#home" title="Project home"><img src="/icon.svg" width="34" height="34" alt="">GrillYourReviewer</a>
   <nav aria-label="Evidence"></nav>
   <button id="refresh">Refresh</button>
 </div></header>
 <main class="wrap" tabindex="-1"><p role="status">Reading local evidence…</p></main>
 <footer class="wrap"><strong>Honest limits</strong> These results describe a configuration, not a product. Model drift can change scores. Compare like splits and samples within one corpus version. A high score is not a security guarantee. Test-double runs are simulations.</footer>
+</div>
 </body>
 </html>

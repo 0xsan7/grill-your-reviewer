@@ -200,6 +200,9 @@ def _make_handler(state: _State):
                 "/": state.dashboard_dir / "index.html",
                 "/index.html": state.dashboard_dir / "index.html",
                 "/icon.svg": state.dashboard_dir / "icon.svg",
+                "/valley.png": state.dashboard_dir / "valley.png",
+                "/cook.png": state.dashboard_dir / "cook.png",
+                "/camp.css": state.dashboard_dir / "camp.css",
                 "/app.js": state.dashboard_dir / "app.js",
                 "/styles.css": state.dashboard_dir / "styles.css",
             }
