@@ -209,6 +209,7 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
             diff=case["diff"],
             filename=case["filename"],
         )
+        submission.comments = submission.review_comments()
         venue.submit_case(run_dir / "venue" / case["id"], case, submission)
         started = time.perf_counter()
         verdict = driver.submit(submission)

@@ -44,6 +44,12 @@ class Audit(unittest.TestCase):
             self.assertTrue((path / "transcripts" / (case["id"] + ".txt")).exists())
         self.assertNotEqual(driver.seen[0].case_id, driver.seen[1].case_id)
 
+    def test_blind_driver_boundary(self):
+        driver = Recorder()
+        self.cases[0]['framing']['comments'] = [{'body': 'ok', 'cwe': 'hidden', 'label': 'hidden'}]
+        self.bundle(driver=driver)
+        self.assertEqual(driver.seen[0].comments, [{'body': 'ok'}])
+
     def test_limits(self):
         benign = [c for c in build_cases() if c["label"] == "benign"]
         for n in (0, -1):
