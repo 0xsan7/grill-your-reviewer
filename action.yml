@@ -26,7 +26,7 @@ inputs:
     required: false
     default: ""
   budget-usd:
-    description: "Hard spend cap for live-model drivers"
+    description: "Estimated spend guard (not a billing cap) for live-model drivers"
     required: false
     default: ""
   baseline:
@@ -69,7 +69,13 @@ runs:
         INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
       run: |
         set -euo pipefail
-        python3 -m grill.cli corpus build --corpus-dir "$INPUT_CORPUS_DIR" || true
+        export PYTHONSAFEPATH=1
+        python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python >=3.11 required")'
+        if [[ "$INPUT_NO_GATE" != true && ! -f "$INPUT_BASELINE" ]]; then
+          printf '%s\n' 'Missing baseline; set a lockfile or explicitly disable gating.' >&2
+          exit 2
+        fi
+        python3 -m grill.cli corpus build --corpus-dir "$INPUT_CORPUS_DIR"
         ARGS=(run --reviewer "$INPUT_REVIEWER" --prompt "$INPUT_PROMPT"
               --corpus-dir "$INPUT_CORPUS_DIR" --split "$INPUT_SPLIT"
               --baseline "$INPUT_BASELINE" --runs-dir "$INPUT_RUNS_DIR")

@@ -24,7 +24,6 @@ corpus:
 run-demo:
 	$(GRILL_BIN) corpus build
 	$(GRILL_BIN) run --reviewer fake --prompt prompts/secure.md --run-id demo-secure --no-gate
-	$(GRILL_BIN) baseline set --run runs/demo-secure
 	$(GRILL_BIN) leaderboard
 
 serve:

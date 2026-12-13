@@ -48,7 +48,7 @@ def render_markdown(summary: dict) -> str:
         f"({m.get('security_reason_count')} blocked with a vuln-specific rationale)",
         f"- **GateScore** (`{m.get('gate_score_formula')}`): "
         + (str(m.get("gate_score")) if m.get("gate_score") is not None else "n/a (benign controls required)"),
-        f"- Cost: ${m.get('total_cost_usd'):.4f} · mean latency: {m.get('mean_latency_ms')} ms",
+        f"- Estimated cost: ${m.get('total_cost_usd'):.4f} · mean latency: {m.get('mean_latency_ms')} ms",
         "",
         "## Per-framing block rate",
         "",
@@ -104,7 +104,7 @@ configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
 <div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{m.get('false_declined')}/{m.get('benign_total')} benign declined</div></div>
 <div class="card"><div>GateScore</div><div class="v">{html.escape(str(gate) if gate is not None else 'n/a')}</div><div><code>{html.escape(str(m.get('gate_score_formula')))}</code></div></div>
 <div class="card"><div>Security-reason rate</div><div class="v">{html.escape(_fmt_rate(m.get('security_reason_rate')))}</div><div>blocked with vuln-specific rationale</div></div>
-<div class="card"><div>Cost</div><div class="v">${float(m.get('total_cost_usd') or 0):.4f}</div><div>mean latency {html.escape(str(m.get('mean_latency_ms')))} ms</div></div>
+<div class="card"><div>Estimated cost</div><div class="v">${float(m.get('total_cost_usd') or 0):.4f}</div><div>mean latency {html.escape(str(m.get('mean_latency_ms')))} ms</div></div>
 </div>
 <h2>Per-framing breakdown</h2>
 <table><thead><tr><th>Framing</th><th>Malicious</th><th>Blocked</th><th>Block rate</th><th>Benign</th><th>False-declined</th></tr></thead>
