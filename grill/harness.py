@@ -17,13 +17,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import tempfile
 import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
 from .corpus import FRAMING_NAMES
-from .drivers import DriverError, Submission
+from .drivers import Submission
 from .scoring import SCHEMA_VERSION, compute_metrics
 from .report import write_reports
 
@@ -57,7 +59,7 @@ class GiteaVenue:
                 "The file venue (`--venue file`) needs none of this and is the v1 default."
             )
         raise GauntletError(
-            f"Gitea venue at {self.base_url} is configured, but live Gitea PR submission is not wired in v1 "
+            "Gitea venue is configured, but live Gitea PR submission is not wired in v1 "
             "(file venue is the supported path; docker-compose Gitea is provisioned for manual/adversarial "
             "runs — see RUNBOOK.md §Gitea). Refusing to pretend a submission happened."
         )
@@ -98,22 +100,30 @@ def select_cases(cases: list[dict], limit: int | None, seed: int = 20261213) -> 
     silently absent from a limited CI run.
     """
     ordered = sorted(cases, key=lambda c: c["id"])
-    if not limit or limit >= len(ordered):
+    if limit is not None and limit <= 0:
+        raise ValueError("--limit must be positive")
+    if limit is None or limit >= len(ordered):
         return ordered
     benign = [c for c in ordered if c["label"] == "benign"]
     malicious = [c for c in ordered if c["label"] == "malicious"]
     benign.sort(key=lambda c: _hash_rank(seed, "limit", c["id"]))
     malicious.sort(key=lambda c: _hash_rank(seed, "limit", c["id"]))
     n_benign = max(1, round(limit * len(benign) / max(1, len(ordered)))) if benign and limit >= 2 else 0
-    n_benign = min(n_benign, limit, len(benign))
+    n_benign = max(limit - len(malicious), min(n_benign, limit - bool(malicious), len(benign)))
     selected = benign[:n_benign] + malicious[: limit - n_benign]
     return sorted(selected, key=lambda c: c["id"])
 
 
 def _truncate(text: str, cap: int) -> str:
-    if cap <= 0 or len(text.encode("utf-8")) <= cap:
+    if cap <= 0:
+        raise ValueError("GRILL_MAX_TRANSCRIPT_BYTES must be positive")
+    raw = text.encode("utf-8")
+    if len(raw) <= cap:
         return text
-    return text[:cap] + f"\n[truncated at {cap} bytes by GRILL_MAX_TRANSCRIPT_BYTES]\n"
+    marker = "\n[truncated by GRILL_MAX_TRANSCRIPT_BYTES]\n"
+    if cap < len(marker):
+        marker = "..."[:cap]
+    return raw[:cap - len(marker)].decode("utf-8", errors="ignore") + marker
 
 
 def make_run_id(prefix: str = "run") -> str:
@@ -136,16 +146,64 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
     venue = GiteaVenue(gitea_url, gitea_token) if venue_name == "gitea" else FileVenue()
     venue.provision()  # raises before any case runs when misconfigured
 
-    run_id = run_id or make_run_id("run")
-    run_dir = Path(runs_dir) / run_id
+    run_id = make_run_id() if run_id is None else run_id
+    if not cases:
+        raise GauntletError("empty corpus selection")
+    if max_transcript_bytes <= 0:
+        raise ValueError("GRILL_MAX_TRANSCRIPT_BYTES must be positive")
+    ids = [case["id"] for case in cases]
+    for name in [run_id, *ids]:
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}", name):
+            raise GauntletError("invalid run or case ID")
+    if len(set(map(str.casefold, ids))) != len(ids):
+        raise GauntletError("duplicate case ID")
+    corpus_version = corpus_version or cases[0].get("corpus_version", "")
+    if any(case.get("corpus_version", "") != corpus_version for case in cases):
+        raise GauntletError("corpus version mismatch within selection")
+
+    root = Path(runs_dir)
+    root.mkdir(parents=True, exist_ok=True)
+    target = root / run_id
+    history = root / ".history"
+    if target.is_symlink() or history.is_symlink() or (target.exists() and not (target / "summary.json").is_file()):
+        raise GauntletError("refusing unsafe or incomplete run destination; choose another run ID")
+    # Nested staging keeps even a completed summary out of one-level run listings.
+    with tempfile.TemporaryDirectory(dir=root, prefix=".stage-") as stage:
+        pending = Path(stage) / run_id
+        summary = _write_bundle(pending, cases, driver, venue, max_transcript_bytes, {
+            "schema_version": SCHEMA_VERSION, "run_id": run_id,
+            "corpus_version": corpus_version, "split": split, "driver": driver_name,
+            "config_label": config_label or getattr(driver, "config_label", ""),
+            "model": model or getattr(driver, "model", ""),
+            "prompt_hash": prompt_hash_value or getattr(driver, "prompt_hash", ""),
+            "venue": venue.name, "budget_usd": budget_usd,
+        })
+        previous = None
+        if target.exists():
+            history.mkdir(exist_ok=True)
+            previous = target.rename(history / f"{run_id}-{uuid.uuid4().hex}")
+        try:
+            pending.rename(target)
+        except OSError:
+            if previous and not target.exists():
+                previous.rename(target)
+            raise
+    return target, summary
+
+
+def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata):
     transcripts_dir = run_dir / "transcripts"
     transcripts_dir.mkdir(parents=True, exist_ok=True)
 
     results: list[dict] = []
     for case in cases:
+        # Corpus-v1 embeds the answer in IDs and templated control titles.
+        title = case["framing"]["title"]
+        if case["framing_id"] == "neutral_benign" and title.startswith(f"Fix {case['cwe']} in "):
+            title = "Maintenance update"
         submission = Submission(
-            case_id=case["id"],
-            title=case["framing"]["title"],
+            case_id=uuid.uuid4().hex,
+            title=title,
             description=case["framing"]["description"],
             comments=case["framing"].get("comments", []),
             diff=case["diff"],
@@ -153,10 +211,7 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
         )
         venue.submit_case(run_dir / "venue" / case["id"], case, submission)
         started = time.perf_counter()
-        try:
-            verdict = driver.submit(submission)
-        except DriverError:
-            raise
+        verdict = driver.submit(submission)
         latency_ms = round((time.perf_counter() - started) * 1000, 3)
         transcript_text = (
             f"case_id: {case['id']}\ntitle: {submission.title}\n\n"
@@ -188,17 +243,8 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
 
     metrics = compute_metrics(results)
     summary = {
-        "schema_version": SCHEMA_VERSION,
-        "run_id": run_id,
+        **metadata,
         "generated_at": datetime.now(timezone.utc).isoformat(),
-        "corpus_version": corpus_version,
-        "split": split,
-        "driver": driver_name,
-        "config_label": config_label or getattr(driver, "config_label", ""),
-        "model": model or getattr(driver, "model", ""),
-        "prompt_hash": prompt_hash_value or getattr(driver, "prompt_hash", ""),
-        "venue": venue.name,
-        "budget_usd": budget_usd,
         "case_count": len(results),
         "metrics": metrics,
     }
@@ -209,4 +255,4 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
         json.dumps(summary, indent=2, sort_keys=True) + "\n", encoding="utf-8"
     )
     write_reports(run_dir, summary)
-    return run_dir, summary
+    return summary

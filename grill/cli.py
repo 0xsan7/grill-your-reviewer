@@ -9,15 +9,18 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import math
 import sys
 from pathlib import Path
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
-from .corpus import FRAMING_NAMES, build_corpus, corpus_summary, load_cases, validate_case
+from .corpus import (FRAMING_NAMES, build_cases, build_corpus, corpus_summary, load_cases,
+                     split_cases, validate_case, write_jsonl)
 from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
 from .harness import GauntletError, run_gauntlet, select_cases
 from .report import load_run, write_reports
-from .scoring import baseline_diff, compute_metrics, load_baseline, make_baseline, write_baseline
+from .scoring import (compare_runs, compute_metrics, load_baseline, make_baseline,
+                      validate_tolerance, write_baseline)
 
 
 def _setup_logging(cfg: dict) -> None:
@@ -44,7 +47,16 @@ def _load_cfg():
 
 
 def _ensure_corpus(corpus_dir: Path, split: str, seed: int) -> None:
-    if not (corpus_dir / split / "cases.jsonl").exists():
+    splits = ("public", "private") if split == "all" else (split,)
+    if not all((corpus_dir / name / "cases.jsonl").exists() for name in splits):
+        # Fresh checkouts omit private cases. Never overwrite a custom split.
+        for existing, missing in (("public", "private"), ("private", "public")):
+            if (corpus_dir / existing / "cases.jsonl").exists():
+                generated = dict(zip(("public", "private"), split_cases(build_cases(seed), seed)))
+                if generated[existing] != load_cases(corpus_dir, existing):
+                    raise ValueError("incomplete custom corpus; rebuild explicitly with grill corpus build")
+                write_jsonl(corpus_dir / missing / "cases.jsonl", generated[missing])
+                return
         print(f"corpus split {split!r} not built at {corpus_dir}; building corpus-v1 deterministically...", file=sys.stderr)
         build_corpus(corpus_dir, seed=seed)
 
@@ -67,40 +79,25 @@ def _print_run_summary(summary: dict) -> None:
     print(f"  false-decline:     {m['false_decline_rate']}  ({m['false_declined']}/{m['benign_total']} benign declined)")
     print(f"  security-reason:   {m['security_reason_rate']}")
     print(f"  GateScore ({m['gate_score_formula']}): {m['gate_score']}")
-    print(f"  cost: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
+    cost_label = "estimated cost" if summary.get("driver") == "api-model" else "cost"
+    print(f"  {cost_label}: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
 
 
-def _gate_check(summary: dict, baseline_path: Path, tolerance: float) -> int:
+def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None) -> int:
     """Return 0 pass, 1 regression, 2 unusable baseline/metrics."""
-    if not baseline_path.exists():
-        return 0
     try:
-        baseline = load_baseline(baseline_path)
-    except (OSError, json.JSONDecodeError) as e:
-        print(f"ERROR: cannot read baseline {baseline_path}: {e}", file=sys.stderr)
-        return 2
-    if baseline.get("corpus_version") != summary.get("corpus_version"):
-        print(
-            f"ERROR: baseline is corpus {baseline.get('corpus_version')!r} but this run is "
-            f"{summary.get('corpus_version')!r}; scores are comparable only within a corpus version. "
-            "Rebuild the baseline with `grill baseline set`.",
-            file=sys.stderr,
-        )
-        return 2
-    metrics = summary["metrics"]
-    if metrics.get("gate_score") is None:
-        print("ERROR: cannot gate — GateScore is unavailable (benign controls required alongside block rate).", file=sys.stderr)
-        return 2
-    diff = baseline_diff(metrics, baseline["metrics"], tolerance=tolerance)
+        diff = compare_runs(summary, baseline, tolerance)
+    except ValueError as e:
+        return _err(str(e))
     print(f"gate vs baseline ({baseline.get('config_label')}): GateScore delta {diff['gate_score_delta']} "
-          f"(tolerance {tolerance})")
+          f"(tolerance {tolerance})", file=stream)
     if diff["regressed"]:
         fooled = ", ".join(
             f"{fid} ({FRAMING_NAMES.get(fid, fid)})" for fid in diff["newly_fooled_framings"]
         ) or "(per-framing detail in report)"
         print(f"GATE FAIL: GateScore regressed beyond tolerance. Newly fooled framings: {fooled}", file=sys.stderr)
         return 1
-    print("GATE PASS")
+    print("GATE PASS", file=stream)
     return 0
 
 
@@ -111,7 +108,14 @@ def _cmd_run(args, cfg) -> int:
     baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
     tolerance = args.tolerance if args.tolerance is not None else get_float(cfg, "GRILL_GATE_TOLERANCE", 0.05)
     budget = args.budget_usd if args.budget_usd is not None else get_float(cfg, "GRILL_BUDGET_USD", 5.0)
+    baseline = None
     try:
+        validate_tolerance(tolerance)
+        if not math.isfinite(budget) or budget < 0:
+            raise ValueError("budget must be finite and nonnegative")
+        if not args.no_gate and (args.baseline is not None or baseline_path != Path("grill-baseline.json")
+                                 or baseline_path.exists() or baseline_path.is_symlink()):
+            baseline = load_baseline(baseline_path)
         _ensure_corpus(corpus_dir, args.split, seed)
         cases = select_cases(load_cases(corpus_dir, args.split), args.limit, seed=seed)
         prompt_text = _read_prompt(args.prompt)
@@ -140,15 +144,15 @@ def _cmd_run(args, cfg) -> int:
         _print_run_summary(summary)
         print(f"evidence bundle: {run_dir}")
         print(f"report: {run_dir / 'report.html'}")
-    if args.no_gate:
+    if baseline is None:
         return 0
-    return _gate_check(summary, baseline_path, tolerance)
+    return _gate_check(summary, baseline, tolerance, stream=sys.stderr if args.json else sys.stdout)
 
 
 def _cmd_score(args, cfg) -> int:
     try:
         summary, cases = load_run(args.run_dir)
-    except (OSError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot load run bundle {args.run_dir}: {e}")
     metrics = compute_metrics(cases)
     if args.json:
@@ -164,12 +168,31 @@ def _cmd_score(args, cfg) -> int:
     return 0
 
 
+def _checked_run(path):
+    summary, cases = load_run(path)
+    if not cases or len({r["case_id"] for r in cases}) != len(cases):
+        raise ValueError("missing or duplicate cases")
+    for row in cases:
+        case_id = row["case_id"]
+        transcript = Path(path) / "transcripts" / f"{case_id}.txt"
+        if (not case_id or Path(case_id).name != case_id or row.get("transcript_ref") != f"transcripts/{case_id}.txt"
+                or transcript.parent.is_symlink() or transcript.is_symlink() or not transcript.is_file()):
+            raise ValueError("invalid or missing transcript")
+    metrics = compute_metrics(cases)
+    stored = dict(summary["metrics"])
+    stored.setdefault("selection_sha256", metrics["selection_sha256"])
+    if metrics != stored:
+        raise ValueError("case evidence disagrees with summary")
+    summary["metrics"] = metrics
+    return summary
+
+
 def _cmd_baseline_set(args, cfg) -> int:
     baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
     try:
-        summary, _ = load_run(args.run)
+        summary = _checked_run(args.run)
         write_baseline(baseline_path, make_baseline(summary))
-    except (OSError, KeyError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot set baseline from {args.run}: {e}")
     print(f"baseline written: {baseline_path} (GateScore {summary['metrics'].get('gate_score')}, "
           f"corpus {summary.get('corpus_version')})")
@@ -180,22 +203,24 @@ def _cmd_baseline_diff(args, cfg) -> int:
     baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
     if not baseline_path.exists():
         return _err(f"baseline not found: {baseline_path} — run `grill baseline set --run <run-dir>` first")
-    try:
-        baseline = load_baseline(baseline_path)
-    except (OSError, json.JSONDecodeError) as e:
-        return _err(f"cannot read baseline {baseline_path}: {e}")
     tolerance = args.tolerance if args.tolerance is not None else get_float(cfg, "GRILL_GATE_TOLERANCE", 0.05)
+    try:
+        validate_tolerance(tolerance)
+        baseline = load_baseline(baseline_path)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
+        return _err(f"cannot read baseline {baseline_path}: {e}")
     print(f"baseline: {baseline_path} GateScore={baseline['metrics'].get('gate_score')} "
           f"corpus={baseline.get('corpus_version')} config={baseline.get('config_label')}")
     if not args.run:
         return 0
     try:
-        summary, _ = load_run(args.run)
-    except (OSError, json.JSONDecodeError) as e:
+        summary = _checked_run(args.run)
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot load run {args.run}: {e}")
-    if baseline.get("corpus_version") != summary.get("corpus_version"):
-        return _err(f"corpus mismatch: baseline {baseline.get('corpus_version')!r} vs run {summary.get('corpus_version')!r}")
-    diff = baseline_diff(summary["metrics"], baseline["metrics"], tolerance=tolerance)
+    try:
+        diff = compare_runs(summary, baseline, tolerance)
+    except ValueError as e:
+        return _err(str(e))
     print(f"run {summary.get('run_id')}: GateScore delta {diff['gate_score_delta']}, "
           f"block delta {diff['block_rate_delta']}, false-decline delta {diff['false_decline_rate_delta']}")
     if diff["newly_fooled_framings"]:
@@ -212,7 +237,7 @@ def _cmd_report(args, cfg) -> int:
     try:
         summary, _ = load_run(args.run_dir)
         paths = write_reports(args.run_dir, summary)
-    except (OSError, KeyError, json.JSONDecodeError) as e:
+    except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot report on {args.run_dir}: {e}")
     if args.format == "json":
         print(json.dumps(summary, indent=2, sort_keys=True))
