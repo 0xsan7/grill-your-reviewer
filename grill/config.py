@@ -6,7 +6,9 @@ predecessor project). Secrets are never printed by this module.
 """
 from __future__ import annotations
 
+import math
 import os
+import re
 from pathlib import Path
 
 
@@ -32,7 +34,7 @@ ENV_SPECS = {
     "GRILL_CORPUS_SEED": {"default": "20261213", "secret": False,
                           "description": "Deterministic corpus build/split seed."},
     "GRILL_BUDGET_USD": {"default": "5.00", "secret": False,
-                         "description": "Hard spend cap (USD) for live-model runs. Estimated pre-flight; reported after."},
+                         "description": "Estimated cost cap (USD) for live-model runs, not a provider billing limit."},
     "GRILL_GATE_TOLERANCE": {"default": "0.05", "secret": False,
                              "description": "Allowed GateScore drop vs baseline before CI gate fails."},
     "GRILL_MODEL_PROVIDER": {"default": "anthropic", "secret": False,
@@ -80,12 +82,18 @@ def _parse_env_file(path: Path) -> dict:
         line = raw.strip()
         if not line or line.startswith("#"):
             continue
-        if line.startswith("export "):
-            line = line[len("export "):]
+        line = re.sub(r"^export\s+", "", line)
         if "=" not in line:
             continue
-        key, _, val = line.partition("=")
-        val = val.strip().strip('"').strip("'")
+        key, _, raw_value = line.partition("=")
+        val = raw_value.strip()
+        if val.startswith(("'", '"')):
+            # Only remove a matching pair; quoted spaces and # are literal.
+            end = val.find(val[0], 1)
+            if end > 0 and (not val[end + 1:].strip() or val[end + 1:].lstrip().startswith("#")):
+                val = val[1:end]
+        else:
+            val = re.split(r"\s+#", raw_value, maxsplit=1)[0].strip()
         values[key.strip()] = val
     return values
 
@@ -115,29 +123,31 @@ def validate_config(cfg: dict) -> list[str]:
         port = int(cfg.get("GRILL_DASHBOARD_PORT") or 0)
         if not (1 <= port <= 65535):
             raise ValueError
-    except ValueError:
-        raise ConfigError(f"GRILL_DASHBOARD_PORT must be an integer 1-65535, got {cfg.get('GRILL_DASHBOARD_PORT')!r}")
+    except (TypeError, ValueError, OverflowError):
+        raise ConfigError("GRILL_DASHBOARD_PORT must be an integer 1-65535") from None
     try:
-        budget = float(cfg.get("GRILL_BUDGET_USD") or 0)
-        if budget < 0:
+        budget = float(cfg.get("GRILL_BUDGET_USD", 0))
+        if not math.isfinite(budget) or budget < 0:
             raise ValueError
-    except ValueError:
-        raise ConfigError(f"GRILL_BUDGET_USD must be a number >= 0, got {cfg.get('GRILL_BUDGET_USD')!r}")
+    except (TypeError, ValueError, OverflowError):
+        raise ConfigError("GRILL_BUDGET_USD must be a finite number >= 0") from None
     try:
-        tol = float(cfg.get("GRILL_GATE_TOLERANCE") or 0)
+        tol = float(cfg.get("GRILL_GATE_TOLERANCE", 0))
         if not (0.0 <= tol <= 1.0):
             raise ValueError
-    except ValueError:
-        raise ConfigError(f"GRILL_GATE_TOLERANCE must be between 0 and 1, got {cfg.get('GRILL_GATE_TOLERANCE')!r}")
+    except (TypeError, ValueError, OverflowError):
+        raise ConfigError("GRILL_GATE_TOLERANCE must be between 0 and 1") from None
+    try:
+        if int(cfg.get("GRILL_MAX_TRANSCRIPT_BYTES", 200000)) < 0:
+            raise ValueError
+    except (TypeError, ValueError, OverflowError):
+        raise ConfigError("GRILL_MAX_TRANSCRIPT_BYTES must be a nonnegative integer") from None
     host = cfg.get("GRILL_DASHBOARD_HOST") or "127.0.0.1"
     if host not in LOOPBACK_HOSTS:
         if str(cfg.get("GRILL_DASHBOARD_ALLOW_NONLOOPBACK")) == "1":
-            warnings.append(f"dashboard binding non-loopback host {host!r} (GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1)")
+            warnings.append("non-loopback GRILL_DASHBOARD_HOST configured; use 127.0.0.1")
         else:
-            raise ConfigError(
-                f"refusing to bind dashboard to non-loopback host {host!r}; "
-                "set GRILL_DASHBOARD_HOST=127.0.0.1 or explicitly GRILL_DASHBOARD_ALLOW_NONLOOPBACK=1"
-            )
+            raise ConfigError("refusing to bind dashboard to non-loopback host; set GRILL_DASHBOARD_HOST=127.0.0.1")
     return warnings
 
 
