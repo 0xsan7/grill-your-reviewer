@@ -11,3 +11,4 @@ corpus/private/
 # Generated leaderboard HTML (regenerate with `grill leaderboard`)
 leaderboard/*.html
 .pytest_cache/
+*.egg-info/
