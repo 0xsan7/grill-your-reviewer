@@ -46,6 +46,12 @@ class Publication(unittest.TestCase):
             code, text = run_cli(['run', '--runs-dir', str(run.parent), '--run-id', 'proof', '--no-gate',
                                   '--corpus-dir', td+'/corpus', '--prompt', str(ROOT/'prompts/secure.md')])
             self.assertEqual(code, 0, text)
+            with self.subTest(command='score --json'):
+                code, output = run_cli(['score', str(run), '--json'])
+                self.assertEqual(code, 0, output)
+                metrics = json.loads(output)
+                self.assertEqual(metrics['gate_score'], 1)
+                self.assertTrue(metrics.get('config_label', '').startswith('test-double/'))
             for args in (['score', str(run)], ['baseline', 'set', '--run', str(run), '--baseline', lock],
                          ['baseline', 'diff', '--run', str(run), '--baseline', lock]):
                 with self.subTest(command=args[:2]):

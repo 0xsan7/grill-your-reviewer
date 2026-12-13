@@ -156,7 +156,7 @@ def _cmd_score(args, cfg) -> int:
         return _err(f"cannot load run bundle {args.run_dir}: {e}")
     metrics = compute_metrics(cases)
     if args.json:
-        print(json.dumps(metrics, indent=2, sort_keys=True))
+        print(json.dumps(dict(metrics, config_label=summary.get("config_label")), indent=2, sort_keys=True))
         return 0
     print(f"configuration: {summary.get('config_label')}")
     print(f"run {summary.get('run_id')} recomputed from {len(cases)} cases:")
