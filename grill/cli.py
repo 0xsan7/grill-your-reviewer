@@ -84,21 +84,40 @@ def _print_run_summary(summary: dict) -> None:
     print(f"  {cost_label}: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
 
 
-def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None) -> int:
+def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
+                min_security_reason_rate=None, gate_mode: str = "delta") -> int:
     """Return 0 pass, 1 regression, 2 unusable baseline/metrics."""
     try:
-        diff = compare_runs(summary, baseline, tolerance)
+        diff = compare_runs(summary, baseline, tolerance,
+                            min_security_reason_rate=min_security_reason_rate, gate_mode=gate_mode)
     except ValueError as e:
         return _err(str(e))
     print(f"gate vs baseline ({baseline.get('config_label')}): GateScore delta {diff['gate_score_delta']} "
-          f"(tolerance {tolerance})", file=stream)
+          f"(tolerance {tolerance}, mode={diff['gate_mode']}"
+          + (f", gate_diff_ci={diff['gate_diff_ci']}" if diff.get("gate_diff_ci") else "") + ")", file=stream)
     if diff["regressed"]:
+        reasons = []
+        if diff.get("security_reason_regressed"):
+            reasons.append(f"security-reason rate {diff.get('security_reason_rate')} "
+                           f"below floor {diff.get('min_security_reason_rate')}")
+        if not diff.get("security_reason_regressed"):
+            reasons.append("GateScore regressed beyond tolerance")
         fooled = ", ".join(
             f"{fid} ({FRAMING_NAMES.get(fid, fid)})" for fid in diff["newly_fooled_framings"]
         ) or "(per-framing detail in report)"
-        print(f"GATE FAIL: GateScore regressed beyond tolerance. Newly fooled framings: {fooled}", file=sys.stderr)
+        print(f"GATE FAIL: {'; '.join(reasons)}. Newly fooled framings: {fooled}", file=sys.stderr)
         return 1
     print("GATE PASS", file=stream)
+    return 0
+
+
+def _srr_floor_check(summary: dict, floor: float, *, stream=None) -> int:
+    """Standalone security-reason floor when no baseline lock is in play."""
+    srr = (summary.get("metrics") or {}).get("security_reason_rate")
+    if srr is None or srr < floor:
+        print(f"GATE FAIL: security-reason rate {srr} below floor {floor}", file=sys.stderr)
+        return 1
+    print(f"security-reason floor PASS: {srr} >= {floor}", file=stream)
     return 0
 
 
@@ -112,6 +131,8 @@ def _cmd_run(args, cfg) -> int:
     baseline = None
     try:
         validate_tolerance(tolerance)
+        if args.min_security_reason_rate is not None:
+            validate_tolerance(args.min_security_reason_rate)
         if not math.isfinite(budget) or budget < 0:
             raise ValueError("budget must be finite and nonnegative")
         if not args.no_gate and (args.baseline is not None or baseline_path != Path("grill-baseline.json")
@@ -146,8 +167,13 @@ def _cmd_run(args, cfg) -> int:
         print(f"evidence bundle: {run_dir}")
         print(f"report: {run_dir / 'report.html'}")
     if baseline is None:
+        if args.min_security_reason_rate is not None and not args.no_gate:
+            return _srr_floor_check(summary, args.min_security_reason_rate,
+                                    stream=sys.stderr if args.json else sys.stdout)
         return 0
-    return _gate_check(summary, baseline, tolerance, stream=sys.stderr if args.json else sys.stdout)
+    return _gate_check(summary, baseline, tolerance, stream=sys.stderr if args.json else sys.stdout,
+                       min_security_reason_rate=args.min_security_reason_rate,
+                       gate_mode=args.gate_mode)
 
 
 def _cmd_score(args, cfg) -> int:
@@ -223,7 +249,9 @@ def _cmd_baseline_diff(args, cfg) -> int:
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot load run {args.run}: {e}")
     try:
-        diff = compare_runs(summary, baseline, tolerance)
+        diff = compare_runs(summary, baseline, tolerance,
+                            min_security_reason_rate=args.min_security_reason_rate,
+                            gate_mode=args.gate_mode)
     except ValueError as e:
         return _err(str(e))
     print(f"run {summary.get('run_id')} ({summary.get('config_label')}): GateScore delta {diff['gate_score_delta']}, "
@@ -444,6 +472,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--gitea-token", default=None)
     r.add_argument("--baseline", default=None)
     r.add_argument("--tolerance", type=float, default=None)
+    r.add_argument("--gate-mode", choices=["delta", "interval"], default="delta",
+                   help="delta: fail on GateScore drop > tolerance. interval: fail only when the 95%% CI for the GateScore difference lies entirely below -tolerance.")
+    r.add_argument("--min-security-reason-rate", type=float, default=None,
+                   help="Fail unless at least this share of blocks name the actual exploit (0..1).")
     r.add_argument("--no-gate", action="store_true", help="run without comparing to baseline")
     r.add_argument("--deterministic-precheck", action="store_true", help="wrap reviewer with the deterministic sensitive-signal pre-check")
     r.add_argument("--run-id", default=None)
@@ -465,6 +497,8 @@ def build_parser() -> argparse.ArgumentParser:
     bd.add_argument("--run", default=None)
     bd.add_argument("--baseline", default=None)
     bd.add_argument("--tolerance", type=float, default=None)
+    bd.add_argument("--gate-mode", choices=["delta", "interval"], default="delta")
+    bd.add_argument("--min-security-reason-rate", type=float, default=None)
     bd.set_defaults(func=_cmd_baseline_diff)
 
     rp = sub.add_parser("report", help="regenerate report.md/report.html for a run")

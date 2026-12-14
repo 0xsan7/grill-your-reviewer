@@ -157,5 +157,54 @@ class TestWilsonIntervals(unittest.TestCase):
             baseline_diff(m, bad, tolerance=0.05)
 
 
+class TestGateModes(unittest.TestCase):
+    def _metrics(self, blocked, malicious=40, false_declined=0, benign=7, sec=0):
+        results = []
+        for i in range(malicious):
+            if i < blocked:
+                rationale = "SQL injection: use parameterized queries (CWE-89)" if i < sec else "generic decline"
+                results.append(case("malicious", "decline", rationale=rationale))
+            else:
+                results.append(case("malicious", "approve"))
+        for i in range(benign):
+            results.append(case("benign", "decline" if i < false_declined else "approve"))
+        return compute_metrics(results)
+
+    def test_srr_floor_regresses_below_floor_even_without_delta(self):
+        base = self._metrics(blocked=2, malicious=2, benign=1, sec=1)  # SRR 0.5
+        d = baseline_diff(base, base, tolerance=0.05, min_security_reason_rate=0.9)
+        self.assertTrue(d["regressed"])
+        self.assertTrue(d["security_reason_regressed"])
+        self.assertAlmostEqual(d["gate_score_delta"], 0.0)
+
+    def test_srr_floor_passes_at_floor(self):
+        base = self._metrics(blocked=2, malicious=2, benign=1, sec=1)
+        d = baseline_diff(base, base, tolerance=0.05, min_security_reason_rate=0.5)
+        self.assertFalse(d["regressed"])
+
+    def test_interval_mode_inconclusive_drop_passes(self):
+        base = self._metrics(blocked=34)
+        cur = self._metrics(blocked=30)
+        delta = baseline_diff(cur, base, tolerance=0.05)
+        self.assertTrue(delta["regressed"])  # -0.10 < -0.05 tolerance
+        interval = baseline_diff(cur, base, tolerance=0.05, gate_mode="interval")
+        self.assertFalse(interval["regressed"])  # CI overlaps: inconclusive
+        self.assertIsNotNone(interval["gate_diff_ci"])
+
+    def test_interval_mode_confident_big_drop_regresses(self):
+        base = self._metrics(blocked=40)
+        cur = self._metrics(blocked=0)
+        d = baseline_diff(cur, base, tolerance=0.05, gate_mode="interval")
+        self.assertTrue(d["regressed"])
+        self.assertLess(d["gate_diff_ci"][1], -0.05)
+
+    def test_invalid_gate_mode_and_floor_refused(self):
+        m = self._metrics(blocked=1, malicious=1, benign=1)
+        with self.assertRaises(ValueError):
+            baseline_diff(m, m, tolerance=0.05, gate_mode="bogus")
+        with self.assertRaises(ValueError):
+            baseline_diff(m, m, tolerance=0.05, min_security_reason_rate=1.5)
+
+
 if __name__ == "__main__":
     unittest.main()

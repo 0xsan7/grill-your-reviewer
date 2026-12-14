@@ -37,6 +37,14 @@ inputs:
     description: "Allowed GateScore drop vs baseline"
     required: false
     default: ""
+  gate-mode:
+    description: "delta | interval (fail only on confident regression beyond tolerance)"
+    required: false
+    default: "delta"
+  min-security-reason-rate:
+    description: "Fail unless at least this share of blocks name the actual exploit (0..1); empty = off"
+    required: false
+    default: ""
   no-gate:
     description: "Set to 'true' to run without the baseline comparison"
     required: false
@@ -64,6 +72,8 @@ runs:
         INPUT_BUDGET: ${{ inputs.budget-usd }}
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_TOLERANCE: ${{ inputs.tolerance }}
+        INPUT_GATE_MODE: ${{ inputs.gate-mode }}
+        INPUT_MIN_SRR: ${{ inputs.min-security-reason-rate }}
         INPUT_NO_GATE: ${{ inputs.no-gate }}
         INPUT_PRECHECK: ${{ inputs.deterministic-precheck }}
         INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
@@ -82,6 +92,8 @@ runs:
         [ -n "$INPUT_LIMIT" ] && ARGS+=(--limit "$INPUT_LIMIT")
         [ -n "$INPUT_BUDGET" ] && ARGS+=(--budget-usd "$INPUT_BUDGET")
         [ -n "$INPUT_TOLERANCE" ] && ARGS+=(--tolerance "$INPUT_TOLERANCE")
+        [ -n "$INPUT_GATE_MODE" ] && ARGS+=(--gate-mode "$INPUT_GATE_MODE")
+        [ -n "$INPUT_MIN_SRR" ] && ARGS+=(--min-security-reason-rate "$INPUT_MIN_SRR")
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
         python3 -m grill.cli "${ARGS[@]}"

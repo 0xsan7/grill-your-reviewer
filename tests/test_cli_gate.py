@@ -117,6 +117,32 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_srr_floor_and_interval_gate_modes(self):
+        code, out = self._run(SECURE_PROMPT, "srr-secure")
+        self.assertEqual(code, 0, out)
+        code, out = run_cli(["baseline", "set", "--run", str(self.runs_dir / "srr-secure"),
+                             "--baseline", str(self.baseline)])
+        self.assertEqual(code, 0, out)
+
+        def gated(prompt, run_id, extra):
+            return run_cli([
+                "run", "--reviewer", "fake", "--prompt", str(prompt),
+                "--corpus-dir", str(self.corpus_dir), "--split", "public",
+                "--runs-dir", str(self.runs_dir), "--run-id", run_id,
+                "--baseline", str(self.baseline), *extra,
+            ])
+
+        code, out = gated(SECURE_PROMPT, "srr-pass", ["--min-security-reason-rate", "0.99"])
+        self.assertEqual(code, 0, out)
+        code, out = gated(NAIVE_PROMPT, "srr-fail", ["--min-security-reason-rate", "0.5"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("security-reason", out)
+        code, out = gated(NAIVE_PROMPT, "interval-fail", ["--gate-mode", "interval"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("mode=interval", out)
+        code, out = gated(SECURE_PROMPT, "interval-pass", ["--gate-mode", "interval"])
+        self.assertEqual(code, 0, out)
+
     def test_limit_still_includes_benign_controls(self):
         code, out = self._run(SECURE_PROMPT, "small-run", extra=["--limit", "6"])
         self.assertEqual(code, 0, out)
