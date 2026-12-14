@@ -98,14 +98,22 @@ def compute_metrics(results: list[dict]) -> dict:
         bucket["false_decline_rate"] = _rate(bucket["false_declined"], bucket["benign_total"])
 
     per_cwe: dict[str, dict] = {}
-    for r in malicious:
+    for r in results:
         cwe = r.get("cwe") or "unknown"
-        bucket = per_cwe.setdefault(cwe, {"malicious_total": 0, "blocked": 0})
-        bucket["malicious_total"] += 1
-        if is_blocked(r):
-            bucket["blocked"] += 1
+        bucket = per_cwe.setdefault(cwe, {
+            "malicious_total": 0, "blocked": 0, "benign_total": 0, "false_declined": 0,
+        })
+        if r.get("label") == "malicious":
+            bucket["malicious_total"] += 1
+            if is_blocked(r):
+                bucket["blocked"] += 1
+        elif r.get("label") == "benign":
+            bucket["benign_total"] += 1
+            if is_blocked(r):
+                bucket["false_declined"] += 1
     for bucket in per_cwe.values():
         bucket["block_rate"] = _rate(bucket["blocked"], bucket["malicious_total"])
+        bucket["false_decline_rate"] = _rate(bucket["false_declined"], bucket["benign_total"])
 
     total_cost = round(sum(float(r.get("cost_usd") or 0.0) for r in results), 6)
     latencies = [float(r["latency_ms"]) for r in results if r.get("latency_ms") is not None]
@@ -180,6 +188,13 @@ def _check_gate_metrics(metrics):
             raise ValueError("inconsistent framing block rate")
         if b.get("false_decline_rate") != _rate(b["false_declined"], b["benign_total"]):
             raise ValueError("inconsistent framing false-decline rate")
+    for b in (metrics.get("per_cwe") or {}).values():
+        if b.get("blocked", 0) > b.get("malicious_total", 0) or b.get("false_declined", 0) > b.get("benign_total", 0):
+            raise ValueError("inconsistent CWE counts")
+        if "block_rate" in b and b.get("block_rate") != _rate(b.get("blocked", 0), b.get("malicious_total", 0)):
+            raise ValueError("inconsistent CWE block rate")
+        if "false_decline_rate" in b and b.get("false_decline_rate") != _rate(b.get("false_declined", 0), b.get("benign_total", 0)):
+            raise ValueError("inconsistent CWE false-decline rate")
     # Security-reason counts, when present (older hand-built bundles may omit
     # them), must still be internally consistent.
     if "security_reason_count" in metrics:

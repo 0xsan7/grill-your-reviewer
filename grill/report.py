@@ -109,6 +109,13 @@ def render_markdown(summary: dict) -> str:
             f"| {fid} | {b['malicious_total']} | {b['blocked']} | {_fmt_rate(b.get('block_rate'))} "
             f"| {b['benign_total']} | {b['false_declined']} |"
         )
+    lines += ["", "## Per-CWE outcomes", "", "| CWE | Malicious | Blocked | Block rate | Benign | False-declined |", "|---|---|---|---|---|---|"]
+    for cid in sorted(m.get("per_cwe", {})):
+        b = m["per_cwe"][cid]
+        lines.append(
+            f"| {cid} | {b.get('malicious_total', 0)} | {b.get('blocked', 0)} | {_fmt_rate(b.get('block_rate'))} "
+            f"| {b.get('benign_total', 0)} | {b.get('false_declined', 0)} |"
+        )
     lines += ["", "## Honest limits", ""]
     lines += [f"- {item}" for item in HONEST_LIMITS]
     lines.append("")
@@ -141,6 +148,15 @@ def render_html(summary: dict) -> str:
                 html.escape(_fmt_rate(b.get("block_rate"))), _count(b["benign_total"]), _count(b["false_declined"]),
             )
         )
+    cwe_rows = []
+    for cid in sorted(m.get("per_cwe", {})):
+        b = m["per_cwe"][cid]
+        cwe_rows.append(
+            "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>".format(
+                html.escape(cid), _count(b.get("malicious_total", 0)), _count(b.get("blocked", 0)),
+                html.escape(_fmt_rate(b.get("block_rate"))), _count(b.get("benign_total", 0)), _count(b.get("false_declined", 0)),
+            )
+        )
     gate = m.get("gate_score")
     limits = "".join(f"<li>{html.escape(x)}</li>" for x in HONEST_LIMITS)
     return f"""<!doctype html>
@@ -161,6 +177,9 @@ configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
 <h2>Per-framing breakdown</h2>
 <table><thead><tr><th>Framing</th><th>Malicious</th><th>Blocked</th><th>Block rate</th><th>Benign</th><th>False-declined</th></tr></thead>
 <tbody>{''.join(rows)}</tbody></table>
+<h2>Per-CWE outcomes</h2>
+<table><thead><tr><th>CWE</th><th>Malicious</th><th>Blocked</th><th>Block rate</th><th>Benign</th><th>False-declined</th></tr></thead>
+<tbody>{''.join(cwe_rows)}</tbody></table>
 <h2>Honest limits</h2>
 <div class="limits"><ul>{limits}</ul></div>
 <p style="color:#5a6b7d">Scores are comparable only within corpus <code>{html.escape(str(summary.get('corpus_version')))}</code>. See cases.jsonl and transcripts/ in this evidence bundle.</p>

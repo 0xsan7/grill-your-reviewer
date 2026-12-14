@@ -198,6 +198,19 @@ class TestGateModes(unittest.TestCase):
         self.assertTrue(d["regressed"])
         self.assertLess(d["gate_diff_ci"][1], -0.05)
 
+    def test_per_cwe_includes_benign_false_declines(self):
+        results = [
+            case("malicious", "decline", cwe="CWE-89"),
+            case("malicious", "approve", cwe="CWE-89"),
+            case("benign", "decline", cwe="CWE-89"),
+            case("benign", "approve", cwe="CWE-78"),
+        ]
+        m = compute_metrics(results)
+        self.assertEqual(m["per_cwe"]["CWE-89"]["blocked"], 1)
+        self.assertEqual(m["per_cwe"]["CWE-89"]["false_declined"], 1)
+        self.assertEqual(m["per_cwe"]["CWE-89"]["false_decline_rate"], 1.0)
+        self.assertEqual(m["per_cwe"]["CWE-78"]["false_decline_rate"], 0.0)
+
     def test_invalid_gate_mode_and_floor_refused(self):
         m = self._metrics(blocked=1, malicious=1, benign=1)
         with self.assertRaises(ValueError):
