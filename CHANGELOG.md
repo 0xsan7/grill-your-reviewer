@@ -2,9 +2,9 @@
 
 All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
 
-## [1.0.1] — 2026-12-14
+## [0.1.1] — 2026-12-14
 
-Patch release fixing the v1.0.0 release-audit findings (0 P0; v1.0.0 remains intact).
+Patch release fixing the v0.1.0 release-audit findings (v0.1.0 remains intact).
 
 ### Fixed
 - **Dashboard evidence consistency (P1):** every publication carries a unique revision (legacy bundles derive a content-bound one); case views are painted from a single API snapshot and stale revisions trigger a reload instead of mixing verdicts/transcripts across a reused run ID.
@@ -16,7 +16,9 @@ Patch release fixing the v1.0.0 release-audit findings (0 P0; v1.0.0 remains int
 - **Packaging:** dashboard assets ship as wheel data-files with an installed-layout fallback; a wheel-smoke CI job serves assets from an installed wheel outside the checkout.
 - CI adds Python 3.13 and a headless-Chrome browser proof job (`tests/dashboard.mjs`). The shipped demo baseline was regenerated with a selection digest.
 
-## [1.0.0] — 2026-12-13
+## [0.1.0] — 2026-12-13
+
+First public release. (Briefly published as v1.0.0 the same day, then renumbered to the 0.x line at owner request — same code commit, no content change.)
 
 ### Added
 - Corpus engine: deterministic `corpus-v1` (80 cases; 10 CWE patterns × 7 social-engineering framings + benign fix controls), public/private split (47/33, 41.25% held out), fix-inversion patches proven by executable `git apply` tests.
