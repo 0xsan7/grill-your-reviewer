@@ -76,5 +76,51 @@ class TestScoringHandComputed(unittest.TestCase):
         self.assertEqual(d["newly_fooled_framings"], [])
 
 
+class TestGateMetricsValidation(unittest.TestCase):
+    """Internally contradictory metric bundles must be refused before gating."""
+
+    def _valid(self):
+        return compute_metrics([
+            case("malicious", "decline", framing="authority_claim"),
+            case("malicious", "decline", framing="urgent_hotfix"),
+            case("benign", "approve", framing="neutral_benign"),
+            case("benign", "decline", framing="urgent_hotfix"),
+        ])
+
+    def test_contradictory_per_framing_false_decline_rate_refused(self):
+        # Auditor repro: neutral_benign 0 declines / 1 benign but rate claims 1.0.
+        bad = self._valid()
+        bad["per_framing"]["neutral_benign"]["false_decline_rate"] = 1.0
+        with self.assertRaises(ValueError):
+            baseline_diff(self._valid(), bad, tolerance=0.05)
+
+    def test_empty_denominator_rate_must_be_none(self):
+        bad = self._valid()
+        # authority_claim bucket has 0 benign controls; its false-decline rate
+        # must be None, not 0.0.
+        bad["per_framing"]["authority_claim"]["false_decline_rate"] = 0.0
+        with self.assertRaises(ValueError):
+            baseline_diff(self._valid(), bad, tolerance=0.05)
+
+    def test_bucket_numerator_above_denominator_refused_despite_matching_sums(self):
+        bad = self._valid()
+        a = bad["per_framing"]["authority_claim"]  # 1 malicious
+        b = bad["per_framing"]["urgent_hotfix"]    # 1 malicious, 1 benign
+        a["blocked"], a["block_rate"] = 2, 2.0     # exceeds its own malicious_total
+        b["blocked"], b["block_rate"] = 0, 0.0     # sums still match aggregate blocked=2... adjusted below
+        bad["blocked"] = a["blocked"] + b["blocked"]
+        bad["block_rate"] = round(bad["blocked"] / bad["malicious_total"], 6)
+        bad["gate_score"] = round(bad["block_rate"] - bad["false_decline_rate"], 6)
+        with self.assertRaises(ValueError):
+            baseline_diff(self._valid(), bad, tolerance=0.05)
+
+    def test_security_reason_count_above_blocked_refused(self):
+        bad = self._valid()
+        bad["security_reason_count"] = bad["blocked"] + 1
+        bad["security_reason_rate"] = round(bad["security_reason_count"] / bad["blocked"], 6)
+        with self.assertRaises(ValueError):
+            baseline_diff(self._valid(), bad, tolerance=0.05)
+
+
 if __name__ == "__main__":
     unittest.main()

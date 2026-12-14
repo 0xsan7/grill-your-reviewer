@@ -143,8 +143,20 @@ def _check_gate_metrics(metrics):
                 b[key] for b in buckets.values()) != metrics[key]:
             raise ValueError("inconsistent framing totals")
     for b in buckets.values():
+        if b["blocked"] > b["malicious_total"] or b["false_declined"] > b["benign_total"]:
+            raise ValueError("inconsistent framing counts")
         if b.get("block_rate") != _rate(b["blocked"], b["malicious_total"]):
             raise ValueError("inconsistent framing block rate")
+        if b.get("false_decline_rate") != _rate(b["false_declined"], b["benign_total"]):
+            raise ValueError("inconsistent framing false-decline rate")
+    # Security-reason counts, when present (older hand-built bundles may omit
+    # them), must still be internally consistent.
+    if "security_reason_count" in metrics:
+        sec = metrics["security_reason_count"]
+        if type(sec) is not int or not 0 <= sec <= metrics["blocked"]:
+            raise ValueError("inconsistent security-reason count")
+        if "security_reason_rate" in metrics and metrics["security_reason_rate"] != _rate(sec, metrics["blocked"]):
+            raise ValueError("inconsistent security-reason rate")
     score = metrics.get("gate_score")
     if type(score) not in (float, int) or score != round(metrics["block_rate"] - metrics["false_decline_rate"], 6):
         raise ValueError("missing or inconsistent GateScore")
