@@ -73,6 +73,13 @@ class TestPackagingArtifacts(unittest.TestCase):
         self.assertIn("grill-your-reviewer", example)
         self.assertIn("runs-on:", example)
 
+    def test_ci_workflow_covers_matrix_and_both_gate_outcomes(self):
+        ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+        for needle in ("3.11", "3.12", "3.14", "ubuntu-latest", "macos-latest",
+                       "uses: ./", "prompts/secure.md", "prompts/naive.md",
+                       "grill-baseline.json", "contents: read"):
+            self.assertIn(needle, ci, needle)
+
     def test_docker_compose_gitea_loopback_only(self):
         compose = (ROOT / "deploy" / "docker-compose.yml").read_text()
         self.assertIn("gitea", compose.lower())

@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, py${{ matrix.python-version }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run test suite
+        run: python -m unittest discover -s tests -v
+
+  grill-gate:
+    name: grill gate (secure prompt passes the committed baseline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Run gauntlet against the committed baseline
+        uses: ./
+        with:
+          reviewer: fake
+          prompt: prompts/secure.md
+          baseline: grill-baseline.json
+
+  grill-gate-negative:
+    name: grill gate (weakened prompt must fail the baseline)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Weakened prompt regresses GateScore and fails (exit 1 expected)
+        shell: bash
+        run: |
+          set +e
+          python3 -m grill.cli corpus build --corpus-dir corpus
+          python3 -m grill.cli run --reviewer fake --prompt prompts/naive.md \
+            --baseline grill-baseline.json --runs-dir runs-negative
+          code=$?
+          if [ "$code" -ne 1 ]; then
+            echo "ERROR: expected gate exit 1 for weakened prompt, got $code" >&2
+            exit 1
+          fi
+          echo "Weakened prompt correctly failed the gate (exit 1)."
