@@ -35,10 +35,12 @@ def data_mode_for(summary: dict) -> dict:
     source = str(summary.get("data_source") or "")
     simulated = driver in ("fake", "fake-reviewer", "test-double") or label.startswith("test-double")
     real = driver in ("api-model", "webhook") or label.startswith("model+prompt:")
-    haystack = f"{corpus} {source}".lower()
     if source.startswith("live"):
         data = "live"
-    elif "sevra" in haystack or "historical" in haystack:
+    elif corpus.lower().startswith("sevra") or "historical" in corpus.lower() or source.startswith("SEVRA"):
+        # NB: synthetic cases' source string merely *mentions* SEVRA in an
+        # attribution parenthetical — key on corpus/source prefixes, not
+        # substrings, or every synthetic run misclassifies as historical.
         data = "historical"
     else:
         data = "synthetic"

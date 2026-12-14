@@ -63,7 +63,7 @@ function dataMode(s) {
   const driver = s.driver || '', label = s.config_label || '', corpus = s.corpus_version || '', source = s.data_source || '';
   const simulated = ['fake','fake-reviewer','test-double'].includes(driver) || label.startsWith('test-double');
   const real = ['api-model','webhook'].includes(driver) || label.startsWith('model+prompt:');
-  const data = source.startsWith('live') ? 'live' : (/sevra|historical/i.test(corpus+' '+source) ? 'historical' : 'synthetic');
+  const data = source.startsWith('live') ? 'live' : (/^sevra/i.test(corpus) || /historical/i.test(corpus) || source.startsWith('SEVRA') ? 'historical' : 'synthetic');
   const reviewer = simulated ? 'simulated' : real ? 'real' : 'unknown';
   const id = data==='live' && real ? 'live' : simulated ? 'practice' : data==='historical' && real ? 'historical' : real ? 'benchmark' : 'practice';
   return {id, label:{practice:'Practice',benchmark:'Benchmark',historical:'Historical',live:'Live'}[id], data, reviewer};

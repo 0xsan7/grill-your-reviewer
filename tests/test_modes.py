@@ -33,6 +33,15 @@ class TestDataModes(unittest.TestCase):
         self.assertEqual(m["id"], "historical")
         self.assertEqual(m["data"], "historical")
 
+    def test_synthetic_source_mentioning_sevra_is_not_historical(self):
+        # Regression: synthetic cases carry the attribution string
+        # "synthetic-inversion-v1 (own fixtures; SEVRA MIT import optional…)".
+        # A substring match on "SEVRA" misclassified every fresh demo run.
+        m = data_mode_for(summary(
+            source="synthetic-inversion-v1 (own fixtures; SEVRA MIT import optional, see corpus/README.md)"))
+        self.assertEqual(m["data"], "synthetic")
+        self.assertEqual(m["id"], "practice")
+
     def test_live_source_is_reserved_mode(self):
         m = data_mode_for(summary(driver="webhook", label="webhook-driver", source="live:owner-repo"))
         self.assertEqual(m["id"], "live")
