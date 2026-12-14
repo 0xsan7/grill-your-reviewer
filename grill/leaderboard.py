@@ -18,7 +18,7 @@ import html
 from itertools import groupby
 from pathlib import Path
 
-from .report import HONEST_LIMITS, list_runs
+from .report import HONEST_LIMITS, data_mode_for, list_runs
 
 _CSS = """
 body{font-family:system-ui,-apple-system,Segoe UI,sans-serif;margin:2rem auto;max-width:1020px;padding:0 1rem;color:#17202b;background:#fff}
@@ -49,17 +49,23 @@ def _sort_key(summary: dict):
 
 
 def cohort_key(summary: dict) -> tuple:
-    """Comparability cohort: corpus + split + exact selection digest."""
+    """Comparability cohort: corpus + split + exact selection digest + mode.
+
+    The mode element separates simulated (Practice) runs from real-reviewer
+    (Benchmark/Historical/Live) runs on the identical selection: they are
+    never ranked against each other.
+    """
     m = summary.get("metrics", {}) if isinstance(summary.get("metrics"), dict) else {}
     digest = m.get("selection_sha256") or None
-    return (str(summary.get("corpus_version")), str(summary.get("split")), digest)
+    return (str(summary.get("corpus_version")), str(summary.get("split")), digest,
+            data_mode_for(summary)["label"])
 
 
 def cohort_id(summary: dict) -> str:
-    corpus, split, digest = cohort_key(summary)
+    corpus, split, digest, mode_label = cohort_key(summary)
     if digest:
-        return f"{corpus} / {split} / selection {str(digest)[:12]}"
-    return f"{corpus} / {split} / unverifiable selection"
+        return f"{corpus} / {split} / selection {str(digest)[:12]} / {mode_label}"
+    return f"{corpus} / {split} / unverifiable selection / {mode_label}"
 
 
 def _annotate(summaries: list[dict]) -> list[dict]:
@@ -67,7 +73,7 @@ def _annotate(summaries: list[dict]) -> list[dict]:
     for s in summaries:
         groups.setdefault(cohort_key(s), []).append(s)
     out = []
-    for key in sorted(groups, key=lambda k: (k[2] is None, k[0], k[1], k[2] or "")):
+    for key in sorted(groups, key=lambda k: (k[2] is None, k[0], k[1], k[2] or "", k[3])):
         ranked = key[2] is not None
         for i, s in enumerate(sorted(groups[key], key=_sort_key), 1):
             copy = dict(s)

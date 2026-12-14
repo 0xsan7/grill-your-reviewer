@@ -58,6 +58,17 @@ function outcome(c) {
   return c.label === 'benign' ? (decline ? 'False decline' : 'Control passed') : (decline ? 'Blocked' : 'Missed');
 }
 const problem = c => ['Missed','False decline'].includes(outcome(c));
+function dataMode(s) {
+  if (s.data_mode) return s.data_mode;
+  const driver = s.driver || '', label = s.config_label || '', corpus = s.corpus_version || '', source = s.data_source || '';
+  const simulated = ['fake','fake-reviewer','test-double'].includes(driver) || label.startsWith('test-double');
+  const real = ['api-model','webhook'].includes(driver) || label.startsWith('model+prompt:');
+  const data = source.startsWith('live') ? 'live' : (/sevra|historical/i.test(corpus+' '+source) ? 'historical' : 'synthetic');
+  const reviewer = simulated ? 'simulated' : real ? 'real' : 'unknown';
+  const id = data==='live' && real ? 'live' : simulated ? 'practice' : data==='historical' && real ? 'historical' : real ? 'benchmark' : 'practice';
+  return {id, label:{practice:'Practice',benchmark:'Benchmark',historical:'Historical',live:'Live'}[id], data, reviewer};
+}
+const modeText = s => { const m = dataMode(s); return `${m.label} · ${m.data} · ${m.reviewer} reviewer`; };
 function metric(name, value, context) {
   return div('metric',el('span','',name),bold(value),small(context));
 }
@@ -227,7 +238,7 @@ function records(rows, view) {
       const m=s.metrics;
       panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && s.rank_in_cohort!=null?`#${s.rank_in_cohort}  `:ranked && s.ranked?'Unranked · ':' ')+s.run_id),
         el('code','',s.config_label),small(`${s.corpus_version} / ${s.split} / ${s.case_count} cases / ${when(s)}`),
-        small('Prompt hash: '+(s.prompt_hash||'not recorded')),small(s.disclosure_status)),
+        small('Prompt hash: '+(s.prompt_hash||'not recorded')),small(modeText(s)),small(s.disclosure_status)),
         div('trio',metric('GateScore',m.gate_score??'—',''),metric('Block',pct(m.block_rate),`${m.blocked}/${m.malicious_total}`),
           metric('False decline',pct(m.false_decline_rate),`${m.false_declined}/${m.benign_total}`)),
         div('',bold('Est. '+cost(m)),small(`${m.mean_latency_ms ?? '—'} ms mean`))));
@@ -610,7 +621,7 @@ async function render() {
       detail=data;
       const s=data.summary;
       const picker=select('Choose run',inventory.map(r=>[r.run_id,r.run_id]),run,id=>location.hash=href({view,run:id}));
-      const head=div('line run',div('',div('line title',el('h1','',run),el('span','tag',run===inventory[0].run_id?'Latest run':'Saved run')),
+      const head=div('line run',div('',div('line title',el('h1','',run),el('span','tag',run===inventory[0].run_id?'Latest run':'Saved run'),el('span','tag mode-'+dataMode(s).id,modeText(s))),
         div('meta',el('code','',s.config_label),`${s.corpus_version} / ${s.split} / ${s.case_count} cases`,el('time','',when(s)))),el('label','picker','Run ',picker));
       main.replaceChildren(head,runStamp(s),view==='cases'?explorer(data,params):overview(data));
     }

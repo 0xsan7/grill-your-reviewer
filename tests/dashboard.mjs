@@ -123,6 +123,7 @@ await size(1360);
 await click('#home a[href="#view=overview"]');
 await check(`document.querySelectorAll('.framing .bucket').length===8 && document.querySelectorAll('.cwe .bucket').length===10`);
 await check(`document.body.innerText.includes('test-double') && document.body.innerText.includes('False decline')`);
+await check(`document.querySelector('.mode-practice')?.textContent.includes('Practice · synthetic · simulated')`);
 await check(`document.querySelector('.runStamp')?.innerText.includes('Run details')`);
 await click('.runStamp summary');
 assert.ok(await js(`(async()=>{const s=(await (await fetch('/api/runs/'+encodeURIComponent(document.querySelector('.picker select').value))).json()).summary;return [s.revision,s.metrics.selection_sha256].every(v=>v && document.querySelector('.runStamp').innerText.includes(v))})()`));

@@ -20,7 +20,7 @@ from urllib.parse import unquote, urlparse
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
 from .leaderboard import _disclosure_status, ranked_summaries
-from .report import _validate_summary, list_runs, load_run, read_transcript
+from .report import _validate_summary, data_mode_for, list_runs, load_run, read_transcript
 from .scoring import compare_runs, load_baseline
 
 log = logging.getLogger(__name__)
@@ -43,6 +43,7 @@ def _lite(summary: dict) -> dict:
         "prompt_hash": summary.get("prompt_hash"),
         "revision": summary.get("revision"),
         "case_count": summary.get("case_count"),
+        "data_mode": data_mode_for(summary),
         "metrics": {
             "gate_score": m.get("gate_score"),
             "block_rate": m.get("block_rate"),

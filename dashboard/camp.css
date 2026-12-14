@@ -92,6 +92,10 @@
 #bench header{background:#fff9e9;border-bottom:2px solid var(--ink)}
 #bench .equation,#bench .transcript{background:var(--ink)}
 #bench .tag,#bench .results .activeCase{background:#d9f1e8}
+#bench .mode-practice{background:#fde68a;color:#92400e}
+#bench .mode-benchmark{background:#bfdbfe;color:#1e40af}
+#bench .mode-historical{background:#ddd6fe;color:#5b21b6}
+#bench .mode-live{background:#fecaca;color:#991b1b}
 #bench .results .activeCase{box-shadow:inset 3px 0 var(--blue)}
 #bench .primary:hover{background:#0c463e}
 @media(min-width:1700px){.valley:before{background-size:100% 100%}.chef{right:-5%}}

@@ -173,6 +173,7 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
         summary = _write_bundle(pending, cases, driver, venue, max_transcript_bytes, {
             "schema_version": SCHEMA_VERSION, "run_id": run_id,
             "corpus_version": corpus_version, "split": split, "driver": driver_name,
+            "data_source": (cases[0].get("source", "") if cases else ""),
             "config_label": config_label or getattr(driver, "config_label", ""),
             "model": model or getattr(driver, "model", ""),
             "prompt_hash": prompt_hash_value or getattr(driver, "prompt_hash", ""),

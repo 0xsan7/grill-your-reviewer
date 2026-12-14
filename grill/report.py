@@ -19,6 +19,43 @@ HONEST_LIMITS = [
 ]
 
 
+def data_mode_for(summary: dict) -> dict:
+    """Classify a run into a dashboard data mode (the demo-vs-measured label).
+
+    Modes (morph taxonomy): Practice = synthetic data + simulated reviewer;
+    Benchmark = synthetic data + real reviewer; Historical = historical data
+    + real reviewer; Live = live repository activity + real reviewer (no
+    live-ingestion backend in v1 — the mode is reserved so future live
+    summaries label correctly instead of masquerading as benchmarks).
+    """
+    summary = summary or {}
+    driver = str(summary.get("driver") or "")
+    label = str(summary.get("config_label") or "")
+    corpus = str(summary.get("corpus_version") or "")
+    source = str(summary.get("data_source") or "")
+    simulated = driver in ("fake", "fake-reviewer", "test-double") or label.startswith("test-double")
+    real = driver in ("api-model", "webhook") or label.startswith("model+prompt:")
+    haystack = f"{corpus} {source}".lower()
+    if source.startswith("live"):
+        data = "live"
+    elif "sevra" in haystack or "historical" in haystack:
+        data = "historical"
+    else:
+        data = "synthetic"
+    reviewer = "simulated" if simulated else "real" if real else "unknown"
+    if data == "live" and real:
+        mode_id, mode_label = "live", "Live"
+    elif simulated:
+        mode_id, mode_label = "practice", "Practice"
+    elif data == "historical" and real:
+        mode_id, mode_label = "historical", "Historical"
+    elif real:
+        mode_id, mode_label = "benchmark", "Benchmark"
+    else:
+        mode_id, mode_label = "practice", "Practice"
+    return {"id": mode_id, "label": mode_label, "data": data, "reviewer": reviewer}
+
+
 def _fmt_rate(v):
     return "n/a" if v is None else f"{v:.1%}"
 
