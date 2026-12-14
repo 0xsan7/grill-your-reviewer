@@ -48,6 +48,7 @@ def _lite(summary: dict) -> dict:
             "total_cost_usd": m.get("total_cost_usd"),
             "mean_latency_ms": m.get("mean_latency_ms"),
             "per_framing": m.get("per_framing", {}),
+            "selection_sha256": m.get("selection_sha256"),
         },
     }
 
@@ -131,6 +132,9 @@ def _make_handler(state: _State):
                     for s in ranked_summaries(state.runs_dir):
                         lite = _lite(s)
                         lite["disclosure_status"] = _disclosure_status(s)
+                        lite["cohort_id"] = s.get("cohort_id")
+                        lite["ranked"] = s.get("ranked")
+                        lite["rank_in_cohort"] = s.get("rank_in_cohort")
                         entries.append(lite)
                     return self._send_json({"entries": entries})
                 if path.startswith("/api/"):

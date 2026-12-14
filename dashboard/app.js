@@ -179,10 +179,10 @@ function explorer({summary:s,cases},params) {
 function records(rows, view) {
   const ranked = view==='ranking';
   const panel = div(view,el('h1','',ranked?'Leaderboard':'Run history'),
-    el('p','','Select a run to inspect its evidence. '+(ranked?'Ranked within each corpus and split; check sample sizes before comparing.':'Newest first.')));
+    el('p','','Select a run to inspect its evidence. '+(ranked?'Ranked only within identical corpus, split and case selection; unverifiable samples are unranked. Check sample sizes before comparing.':'Newest first.')));
   const groups = new Map();
   for (const s of rows) {
-    const key = ranked ? `${s.corpus_version} / ${s.split}` : '';
+    const key = ranked ? (s.cohort_id || `${s.corpus_version} / ${s.split}`) : '';
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(s);
   }
@@ -190,7 +190,7 @@ function records(rows, view) {
     if (name) panel.append(el('h2','',name));
     for (const [i,s] of items.entries()) {
       const m=s.metrics;
-      panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && m.gate_score!=null?`${i+1}. `:'')+s.run_id),
+      panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && s.rank_in_cohort!=null?`${s.rank_in_cohort}. `:'')+s.run_id),
         el('code','',s.config_label),small(`${s.corpus_version} / ${s.split} / ${s.case_count} cases / ${when(s)}`),
         small('Prompt hash: '+(s.prompt_hash||'not recorded')),small(s.disclosure_status)),
         div('trio',metric('GateScore',m.gate_score??'—',''),metric('Block',pct(m.block_rate),`${m.blocked}/${m.malicious_total}`),

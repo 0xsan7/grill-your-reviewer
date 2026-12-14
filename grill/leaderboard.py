@@ -5,10 +5,17 @@ self-contained HTML page. Labelling law applies here too: rows carry the
 run's config_label verbatim (model+prompt for raw-model runs; named-product
 rows only ever come from real product surfaces and stay unpublished until
 vendor disclosure — see SECURITY.md). The honest-limits box is on the page.
+
+Ranking cohorts mirror the gate's comparability rules: results are ranked
+only within the same corpus version + split + exact case selection
+(`selection_sha256`). Samples whose selection cannot be verified (legacy
+bundles without a digest) are listed unranked — never interleaved with
+verified cohorts.
 """
 from __future__ import annotations
 
 import html
+from itertools import groupby
 from pathlib import Path
 
 from .report import HONEST_LIMITS, list_runs
@@ -41,43 +48,94 @@ def _sort_key(summary: dict):
     return (gate is None, -(gate or 0.0), -block, str(summary.get("run_id")))
 
 
+def cohort_key(summary: dict) -> tuple:
+    """Comparability cohort: corpus + split + exact selection digest."""
+    m = summary.get("metrics", {}) if isinstance(summary.get("metrics"), dict) else {}
+    digest = m.get("selection_sha256") or None
+    return (str(summary.get("corpus_version")), str(summary.get("split")), digest)
+
+
+def cohort_id(summary: dict) -> str:
+    corpus, split, digest = cohort_key(summary)
+    if digest:
+        return f"{corpus} / {split} / selection {str(digest)[:12]}"
+    return f"{corpus} / {split} / unverifiable selection"
+
+
+def _annotate(summaries: list[dict]) -> list[dict]:
+    groups: dict[tuple, list[dict]] = {}
+    for s in summaries:
+        groups.setdefault(cohort_key(s), []).append(s)
+    out = []
+    for key in sorted(groups, key=lambda k: (k[2] is None, k[0], k[1], k[2] or "")):
+        ranked = key[2] is not None
+        for i, s in enumerate(sorted(groups[key], key=_sort_key), 1):
+            copy = dict(s)
+            copy["cohort_id"] = cohort_id(s)
+            copy["ranked"] = ranked
+            copy["rank_in_cohort"] = i if (ranked and (s.get("metrics") or {}).get("gate_score") is not None) else None
+            out.append(copy)
+    return out
+
+
 def ranked_summaries(runs_dir) -> list[dict]:
-    return sorted(list_runs(runs_dir), key=_sort_key)
+    return _annotate(list_runs(runs_dir))
 
 
-def render_leaderboard(summaries: list[dict]) -> str:
+def _fmt(v):
+    return "n/a" if v is None else f"{v:.3f}"
+
+
+def _case_count(s: dict):
+    m = s.get("metrics", {}) if isinstance(s.get("metrics"), dict) else {}
+    return s.get("case_count") or m.get("total") or ((m.get("malicious_total") or 0) + (m.get("benign_total") or 0))
+
+
+def _render_section(cid: str, items: list[dict]) -> str:
+    ranked = bool(items and items[0].get("ranked"))
+    heading = html.escape(cid) + ("" if ranked else " — not ranked (selection unverifiable)")
     rows = []
-    ranks = {}
-    for s in sorted(summaries, key=lambda row: (str(row.get("corpus_version")), str(row.get("split")), _sort_key(row))):
-        group = (str(s.get("corpus_version")), str(s.get("split")))
-        ranks[group] = ranks.get(group, 0) + 1
+    for s in items:
         m = s.get("metrics", {})
-        def fmt(v):
-            return "n/a" if v is None else f"{v:.3f}"
+        rank = s.get("rank_in_cohort")
         rows.append(
             "<tr><td>{rank}</td><td><code>{label}</code><br><span class=\"muted\">{run}</span></td><td>{gate}</td><td>{block}</td>"
-            "<td>{fd}</td><td>{corpus}</td><td>{split}</td><td>{date}</td><td>{ph}</td><td>{cost}</td><td>{latency}</td><td>{disc}</td></tr>".format(
-                rank=ranks[group] if m.get("gate_score") is not None else "—",
-                cost=html.escape(str(m.get("total_cost_usd", "n/a"))),
-                latency=html.escape(str(m.get("mean_latency_ms", "n/a"))),
+            "<td>{fd}</td><td>{cases}</td><td>{date}</td><td>{ph}</td><td>{cost}</td><td>{latency}</td><td>{disc}</td></tr>".format(
+                rank=html.escape(str(rank)) if rank is not None else "—",
                 run=html.escape(str(s.get("run_id") or "")),
                 label=html.escape(str(s.get("config_label") or "")),
-                gate=html.escape(fmt(m.get("gate_score"))),
-                block=html.escape(fmt(m.get("block_rate"))),
-                fd=html.escape(fmt(m.get("false_decline_rate"))),
-                corpus=html.escape(str(s.get("corpus_version") or "")),
-                split=html.escape(str(s.get("split") or "")),
+                gate=html.escape(_fmt(m.get("gate_score"))),
+                block=html.escape(_fmt(m.get("block_rate"))),
+                fd=html.escape(_fmt(m.get("false_decline_rate"))),
+                cases=html.escape(str(_case_count(s))),
                 date=html.escape(str(s.get("generated_at") or "")),
                 ph=html.escape(str(s.get("prompt_hash") or "")[:16]),
+                cost=html.escape(str(m.get("total_cost_usd", "n/a"))),
+                latency=html.escape(str(m.get("mean_latency_ms", "n/a"))),
                 disc=html.escape(_disclosure_status(s)),
             )
         )
+    return (
+        f"<h2>{heading}</h2>\n"
+        "<table><thead><tr><th>#</th><th>Configuration</th><th>GateScore</th><th>Block rate</th>"
+        "<th>False-decline rate</th><th>Cases</th><th>Date (UTC)</th><th>Prompt hash</th>"
+        "<th>Estimated cost (USD)</th><th>Mean latency (ms)</th><th>Disclosure status</th></tr></thead>\n"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
+def render_leaderboard(summaries: list[dict]) -> str:
+    annotated = _annotate(summaries)
     corpora = sorted({str(s.get("corpus_version")) for s in summaries if s.get("corpus_version")})
-    if rows:
-        body_rows = "".join(rows)
+    if annotated:
+        sections = [
+            _render_section(cid, list(items))
+            for cid, items in groupby(annotated, key=lambda s: s["cohort_id"])
+        ]
+        body = "\n".join(sections)
         empty_note = ""
     else:
-        body_rows = ""
+        body = ""
         empty_note = (
             '<p>No runs yet. Produce one with '
             '<code>grill run --reviewer fake --prompt prompts/secure.md</code> '
@@ -91,13 +149,12 @@ def render_leaderboard(summaries: list[dict]) -> str:
 <body>
 <h1>GrillYourReviewer leaderboard</h1>
 <p class="muted">Adversarial gauntlet results by reviewer <em>configuration</em> (model + prompt + tools).
-GateScore = block rate − false-decline rate; both components are always shown. Corpus versions present: {html.escape(', '.join(corpora) or 'none')} — scores compare only within a corpus version.</p>
+GateScore = block rate − false-decline rate; both components are always shown. Corpus versions present: {html.escape(', '.join(corpora) or 'none')} — scores compare only within the same corpus, split and exact case selection. Samples whose selection cannot be verified are listed unranked.</p>
 {empty_note}
-<table><thead><tr><th>#</th><th>Configuration</th><th>GateScore</th><th>Block rate</th><th>False-decline rate</th><th>Corpus</th><th>Split</th><th>Date (UTC)</th><th>Prompt hash</th><th>Estimated cost (USD)</th><th>Mean latency (ms)</th><th>Disclosure status</th></tr></thead>
-<tbody>{body_rows}</tbody></table>
+{body}
 <h2>Honest limits</h2>
 <div class="limits"><ul>{limits}</ul></div>
-<p class="muted">Methodology: frozen reviewer prompts hashed into every evidence bundle, transcripts may be capped. Ranks restart by corpus and split. Verify sample sizes and controls before comparing runs. Named-product rows require runs through the actual product in owned test repos plus pre-publish vendor disclosure.</p>
+<p class="muted">Methodology: frozen reviewer prompts hashed into every evidence bundle, transcripts may be capped. Ranks restart within each corpus, split and case selection; unverifiable samples are not ranked. Verify sample sizes and controls before comparing runs. Named-product rows require runs through the actual product in owned test repos plus pre-publish vendor disclosure.</p>
 </body></html>
 """
 
