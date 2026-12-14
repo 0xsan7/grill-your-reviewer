@@ -59,6 +59,12 @@ class TestPackagingArtifacts(unittest.TestCase):
         for target in ("setup:", "test:", "run-demo:", "serve:", "corpus:", "leaderboard:", "hardening:"):
             self.assertIn(target, makefile, target)
 
+    def test_license_is_clean_mit(self):
+        license_text = (ROOT / "LICENSE").read_text()
+        self.assertNotIn("PROPOSED", license_text)
+        self.assertIn("Permission is hereby granted, free of charge", license_text)
+        self.assertIn('license = {text = "MIT"}', (ROOT / "pyproject.toml").read_text())
+
     def test_github_action_and_example_workflow(self):
         action = (ROOT / "action.yml").read_text()
         self.assertIn("grill run", action)
@@ -112,7 +118,7 @@ class TestDocsPresent(unittest.TestCase):
     def test_required_docs_exist_and_nonempty(self):
         for name in ("README.md", "ARCHITECTURE.md", "SECURITY.md", "DECISIONS.md",
                      "RUNBOOK.md", "MANUAL-SETUP.md", "CHANGELOG.md", "WAKEUP-REPORT.md",
-                     "LICENSE.proposed.md"):
+                     "LICENSE"):
             path = ROOT / name
             self.assertTrue(path.exists(), name)
             self.assertGreater(len(path.read_text()), 50, name)

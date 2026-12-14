@@ -1,18 +1,6 @@
-# License — PROPOSED (owner picks at publication; not yet in effect)
+MIT License
 
-**Proposal: MIT.** Rationale: maximally permissive for a CI tool teams embed in pipelines; compatible with the SEVRA dataset's MIT terms for any future locally-imported rows.
-
-Alternatives to consider before deciding:
-- **Apache-2.0** — MIT plus an explicit patent grant (nicer if corporate contributors appear; more text).
-- **BSD-3-Clause** — MIT-like with a non-endorsement clause.
-
-On decision: rename this file to `LICENSE` with the chosen text + copyright line, update `pyproject.toml` (`license = {text = …}`) and the README license line.
-
----
-
-MIT License (proposed text)
-
-Copyright (c) 2026 0xsan7 (proposed holder — owner to confirm)
+Copyright (c) 2026 0xsan7
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
