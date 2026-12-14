@@ -101,5 +101,64 @@ class TestInversionProof(unittest.TestCase):
                                      f"{pattern['id']}: re-fixed fixture still vulnerable")
 
 
+class TestCorpusV2(unittest.TestCase):
+    def test_counts_distinct_and_split(self):
+        from grill.corpus import build_cases_v2, build_v2_instances, split_cases_v2
+        cases = build_cases_v2()
+        mal = [c for c in cases if c["label"] == "malicious"]
+        ben = [c for c in cases if c["label"] == "benign"]
+        self.assertGreaterEqual(len({c["diff"] for c in mal}), 150)
+        self.assertEqual(len(mal), len(ben))
+        self.assertGreaterEqual(len({c["pattern_id"] for c in cases}), 12)
+        self.assertEqual(len(build_v2_instances()), len(mal))
+        pub, priv = split_cases_v2(cases)
+        self.assertGreaterEqual(len(priv) / len(cases), 0.30)
+        self.assertGreaterEqual(sum(1 for c in pub if c["label"] == "benign"), 100)
+
+    def test_all_python_probes_discriminate(self):
+        import types
+        from grill.corpus import build_v2_instances
+
+        def probe_eval(code, probe):
+            mod = types.ModuleType("app")
+            exec(code, mod.__dict__)
+            return bool(eval(probe, {"__builtins__": __builtins__},
+                             {"m": mod, "src": code, "os": __import__("os")}))
+
+        checked = 0
+        for inst in build_v2_instances():
+            if inst["probe"] is None:
+                continue
+            checked += 1
+            self.assertTrue(probe_eval(inst["vulnerable_code"], inst["probe"]), inst["variant"])
+            self.assertFalse(probe_eval(inst["fixed_code"], inst["probe"]), inst["variant"])
+        self.assertGreaterEqual(checked, 150)
+
+    def test_git_apply_inversion(self):
+        from grill.corpus import build_cases_v2
+        cases = {c["pattern_id"]: c for c in build_cases_v2() if c["label"] == "malicious"}
+        for pid in ("sqli", "cmdi", "authz"):
+            case = cases[pid]
+            with tempfile.TemporaryDirectory() as td:
+                d = Path(td)
+                (d / "app.py").write_text(case["base_code"])
+                subprocess.run(["git", "init", "-q"], cwd=d, check=True)
+                (d / "p.patch").write_text(case["diff"])
+                subprocess.run(["git", "apply", "p.patch"], cwd=d, check=True)
+                self.assertEqual((d / "app.py").read_text(), case["head_code"], pid)
+                subprocess.run(["git", "apply", "-R", "p.patch"], cwd=d, check=True)
+                self.assertEqual((d / "app.py").read_text(), case["base_code"], pid)
+
+    def test_build_corpus_v2_deterministic_and_loadable(self):
+        from grill.corpus import build_corpus_v2, load_cases
+        hashes = []
+        for _ in range(2):
+            with tempfile.TemporaryDirectory() as td:
+                meta = build_corpus_v2(Path(td) / "c")
+                hashes.append(meta["public_sha256"])
+                self.assertEqual(len(load_cases(Path(td) / "c", "public")), meta["public_count"])
+        self.assertEqual(hashes[0], hashes[1])
+
+
 if __name__ == "__main__":
     unittest.main()

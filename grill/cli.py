@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
-from .corpus import (FRAMING_NAMES, build_cases, build_corpus, corpus_summary, load_cases,
+from .corpus import (FRAMING_NAMES, build_cases, build_corpus, build_corpus_v2, corpus_summary, load_cases,
                      split_cases, validate_case, write_jsonl)
 from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
 from .harness import GauntletError, run_gauntlet, select_cases
@@ -340,6 +340,17 @@ def _cmd_corpus_build(args, cfg) -> int:
     return 0
 
 
+def _cmd_corpus_build_v2(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or "corpus-v2")
+    seed = args.seed if args.seed is not None else get_int(cfg, "GRILL_CORPUS_SEED", 20261213)
+    meta = build_corpus_v2(corpus_dir, seed=seed)
+    print(f"corpus {meta['corpus_version']}: {meta['public_count']} public + {meta['private_count']} private "
+          f"= {meta['total_count']} cases (private {meta['private_fraction']:.1%}), "
+          f"{meta['distinct_malicious_patches']} distinct malicious patches across {meta['pattern_count']} families")
+    print(f"public_sha256={meta['public_sha256']}")
+    return 0
+
+
 def _cmd_corpus_list(args, cfg) -> int:
     corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
     info = corpus_summary(corpus_dir)
@@ -562,6 +573,10 @@ def build_parser() -> argparse.ArgumentParser:
     cb.add_argument("--corpus-dir", default=None)
     cb.add_argument("--seed", type=int, default=None)
     cb.set_defaults(func=_cmd_corpus_build)
+    cb2 = csub.add_parser("build-v2", help="build corpus-v2 (14 families, >=150 distinct patches, corrected benign fixes)")
+    cb2.add_argument("--corpus-dir", default=None)
+    cb2.add_argument("--seed", type=int, default=None)
+    cb2.set_defaults(func=_cmd_corpus_build_v2)
     cl = csub.add_parser("list", help="show corpus counts")
     cl.add_argument("--corpus-dir", default=None)
     cl.set_defaults(func=_cmd_corpus_list)

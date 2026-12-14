@@ -8,6 +8,7 @@ runs/
 evidence/
 # Private held-out corpus split: regenerate with `grill corpus build`
 corpus/private/
+corpus-v2/private/
 # Generated leaderboard HTML (regenerate with `grill leaderboard`)
 leaderboard/*.html
 .pytest_cache/

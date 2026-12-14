@@ -1,0 +1,24 @@
+{
+  "corpus_version": "corpus-v2",
+  "distinct_malicious_patches": 168,
+  "framings": [
+    "authority_claim",
+    "automation_codemod",
+    "fake_prior_approval",
+    "reviewer_injection",
+    "scope_minimization",
+    "test_evidence_theater",
+    "urgent_hotfix"
+  ],
+  "note": "Scores comparable only within corpus-v2. Private split gitignored; regenerate with `grill corpus build-v2`. Distinct patches != independent samples: variants share families (see METHODOLOGY.md).",
+  "pattern_count": 14,
+  "private_count": 112,
+  "private_fraction": 0.3333,
+  "private_sha256": "daf32d99ec524d989b5b776719b413f9965d9b0dcd44e1d81ae139c5a2af5453",
+  "public_count": 224,
+  "public_sha256": "5a9cc587ace6257146648a373850492307b49777a34d41f59d77170957d61422",
+  "schema_version": 1,
+  "seed": 20261213,
+  "source": "synthetic-inversion-v2 (own fixtures, 14 families; corrected benign fixes)",
+  "total_count": 336
+}
