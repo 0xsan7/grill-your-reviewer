@@ -95,7 +95,7 @@ Expect **`GATE FAIL`** and exit code `1`. The check caught a drop in the simulat
 | --- | --- |
 | **Practice** | A simulated reviewer made the decisions. This is the default demo. |
 | **Benchmark** | A model or review service reviewed synthetic changes. |
-| **Historical** | A model or review service reviewed imported cases. The [SEVRA importer](corpus/README.md) requires a separate dataset and license check. |
+| **Historical** | A model or review service reviewed imported cases. The [SEVRA importer](corpus/README.md) parses the published metadata schema into a materialization manifest; diffs still need materializing from Gitea branches. |
 | **Live** | Reserved for future use. The tool doesn’t monitor incoming pull requests. |
 
 The leaderboard ranks runs together only when the mode, test set version, split and exact cases match. Open **Run details** to check the case fingerprint and saved revision.

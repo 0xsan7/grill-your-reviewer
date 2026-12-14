@@ -2,6 +2,17 @@
 
 All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
 
+## [Unreleased]
+
+### Added
+- 95% Wilson confidence intervals on block/false-decline rates (metrics, reports, dashboard), validated at gate time — small samples (e.g. 7 benign controls) no longer look exact.
+- Repo-aware venue: submissions carry base-revision repo files (file venue materializes `repo/` per case; api-model prompts and webhook payloads include them, capped).
+- SEVRA importer understands the published metadata schema: diff-less rows become a materialization manifest (`sevra-manifest.jsonl`: repo/branch/CWE/vuln/framing) instead of being silently skipped; verified against a real 300-row HF file.
+
+### Still not done (honest)
+- No live-model Benchmark results yet — needs a provider key in `.env` (owner-gated; spend $0 so far).
+- SEVRA diff materialization from Gitea branches, adaptive-attacker mode, interval-based gating, and Live ingestion remain roadmap items (see ARCHITECTURE.md invariants and RUNBOOK).
+
 ## [0.2.0] — 2026-12-14
 
 Data modes: every run is now classified Practice (synthetic + simulated), Benchmark (synthetic + real AI), Historical (SEVRA/historical + real AI), or Live (reserved; no live ingestion yet), derived server-side from driver/config/corpus source and shown as a badge in the dashboard and leaderboard. Simulated and real reviewers on identical cases rank in separate cohorts. `demo-secure` remains permanently available as Practice with no API key. Real-model (Level 1) runs need only a provider key in `.env` — Gemini free-tier steps in RUNBOOK; no live run is included in this release's verification.
