@@ -245,6 +245,9 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
     metrics = compute_metrics(results)
     summary = {
         **metadata,
+        # Unique per publication: reusing a run ID with even the same prompt
+        # is a new revision, so clients can never mix two publications.
+        "revision": uuid.uuid4().hex,
         "generated_at": datetime.now(timezone.utc).isoformat(),
         "case_count": len(results),
         "metrics": metrics,

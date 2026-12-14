@@ -7,6 +7,7 @@ JSON data — the frontend renders it with textContent only.
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import json
 import logging
@@ -18,10 +19,14 @@ from urllib.parse import unquote, urlparse
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
 from .leaderboard import _disclosure_status, ranked_summaries
-from .report import list_runs, load_run, read_transcript
+from .report import _validate_summary, list_runs, load_run, read_transcript
 from .scoring import compare_runs, load_baseline
 
 log = logging.getLogger(__name__)
+
+
+class _StaleRevision(Exception):
+    """The bundle was replaced while it was being read."""
 
 
 def _lite(summary: dict) -> dict:
@@ -35,6 +40,7 @@ def _lite(summary: dict) -> dict:
         "config_label": summary.get("config_label"),
         "model": summary.get("model"),
         "prompt_hash": summary.get("prompt_hash"),
+        "revision": summary.get("revision"),
         "case_count": summary.get("case_count"),
         "metrics": {
             "gate_score": m.get("gate_score"),
@@ -144,11 +150,34 @@ def _make_handler(state: _State):
                 log.warning("dashboard read failed: %s", type(e).__name__)
                 return self._send_json({"error": "cannot read local evidence"}, 500)
 
+        def _snapshot(self, run_dir):
+            """Read summary+cases from one publication; retry if replaced mid-read."""
+            if any(p.is_symlink() for p in (run_dir, run_dir / "summary.json", run_dir / "cases.jsonl")):
+                raise ValueError("linked evidence is unsupported")
+            for _ in range(3):
+                summary_bytes = (run_dir / "summary.json").read_bytes()
+                cases_path = run_dir / "cases.jsonl"
+                cases_bytes = cases_path.read_bytes() if cases_path.exists() else b""
+                if (run_dir / "summary.json").read_bytes() != summary_bytes:
+                    continue
+                summary = json.loads(summary_bytes.decode("utf-8"))
+                cases = [json.loads(l) for l in cases_bytes.decode("utf-8").splitlines() if l.strip()]
+                _validate_summary(summary, cases)
+                summary.setdefault(
+                    "revision",
+                    hashlib.sha256(summary_bytes + b"\x00" + cases_bytes).hexdigest(),
+                )
+                return summary, cases, summary_bytes
+            raise _StaleRevision()
+
         def _run_detail(self, run_id: str):
             run_dir = self._safe_run_dir(run_id)
             if run_dir is None:
                 return self._send_json({"error": "run not found"}, 404)
-            summary, cases = load_run(run_dir)
+            try:
+                summary, cases, _ = self._snapshot(run_dir)
+            except _StaleRevision:
+                return self._send_json({"error": "run changed during read; retry"}, 409)
             return self._send_json({"summary": summary, "cases": cases,
                                     "comparison": self._comparison(summary)})
 
@@ -173,12 +202,19 @@ def _make_handler(state: _State):
             run_dir = self._safe_run_dir(run_id)
             if run_dir is None or "/" in case_id or ".." in case_id:
                 return self._send_json({"error": "not found"}, 404)
-            summary, cases = load_run(run_dir)
-            case = next((c for c in cases if c.get("case_id") == case_id), None)
-            if case is None:
-                return self._send_json({"error": "case not found"}, 404)
-            transcript = read_transcript(run_dir, case_id) or ""
-            return self._send_json({"case": case, "transcript": transcript, "summary": _lite(summary)})
+            for _ in range(3):
+                try:
+                    summary, cases, summary_bytes = self._snapshot(run_dir)
+                except _StaleRevision:
+                    continue
+                case = next((c for c in cases if c.get("case_id") == case_id), None)
+                if case is None:
+                    return self._send_json({"error": "case not found"}, 404)
+                transcript = read_transcript(run_dir, case_id) or ""
+                if (run_dir / "summary.json").read_bytes() != summary_bytes:
+                    continue  # replaced mid-read: retry on the new publication
+                return self._send_json({"case": case, "transcript": transcript, "summary": _lite(summary)})
+            return self._send_json({"error": "run changed during read; retry"}, 409)
 
         def _baseline(self):
             if not state.baseline_file.exists():

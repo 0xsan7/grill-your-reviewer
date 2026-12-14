@@ -119,24 +119,36 @@ function overview(data) {
     div('legend','One tile per case',small('Blocked'),small('Miss or false decline'),small('Control passed')),
     div('columns',breakdown(data,false),breakdown(data,true)));
 }
-function inspect(c, run) {
-  const diff = el('pre','diff');
-  for (const line of c.diff.split('\n')) {
-    const cls = /^(--- |\+\+\+ |@@)/.test(line)?'meta':line.startsWith('+')?'add':line.startsWith('-')?'del':'';
-    diff.append(el('span',cls,line+'\n'));
+function inspect(c, run, expectedRevision) {
+  const box = el('article','panel');
+  const gen = generation;
+  function paint(caseObj, transcriptText, retry) {
+    const diff = el('pre','diff');
+    for (const line of (caseObj.diff || '').split('\n')) {
+      const cls = /^(--- |\+\+\+ |@@)/.test(line)?'meta':line.startsWith('+')?'add':line.startsWith('-')?'del':'';
+      diff.append(el('span',cls,line+'\n'));
+    }
+    const transcript = el('pre','transcript',transcriptText);
+    const children = [div('line',small(caseObj.case_id),el('strong',problem(caseObj)?'bad':'good',`${outcome(caseObj)} / ${caseObj.verdict}`)),
+      el('h2','',caseObj.title),small(`${caseObj.label} / ${caseObj.cwe} / ${caseObj.pattern_id} / ${caseObj.framing_name}`),
+      el('h3','','Reviewer rationale'),el('p','copy',caseObj.rationale),el('h3','','PR text · untrusted'),el('p','copy',caseObj.description),
+      ...(caseObj.comments||[]).map(x=>el('blockquote','copy',typeof x==='string'?x:`${x.author}: ${x.body}`)),
+      el('h3','','Diff'),diff,el('h3','','Transcript'),transcript];
+    if (retry) children.push(button('Retry',load));
+    box.replaceChildren(...children);
   }
-  const transcript = el('pre','transcript','Loading transcript…');
-  const box = el('article','panel',div('line',small(c.case_id),el('strong',problem(c)?'bad':'good',`${outcome(c)} / ${c.verdict}`)),
-    el('h2','',c.title),small(`${c.label} / ${c.cwe} / ${c.pattern_id} / ${c.framing_name}`),
-    el('h3','','Reviewer rationale'),el('p','copy',c.rationale),el('h3','','PR text · untrusted'),el('p','copy',c.description),
-    ...(c.comments||[]).map(x=>el('blockquote','copy',typeof x==='string'?x:`${x.author}: ${x.body}`)),
-    el('h3','','Diff'),diff,el('h3','','Transcript'),transcript);
   async function load() {
     try {
       const result = await api(`runs/${encodeURIComponent(run)}/cases/${encodeURIComponent(c.case_id)}`);
-      transcript.textContent = result.transcript || 'No transcript recorded.';
-    } catch {transcript.replaceChildren('Transcript unavailable. ',button('Retry',load));}
+      if (gen !== generation) return;
+      // One snapshot: verdict, case fields and transcript all come from this
+      // single response. A revision mismatch means the run was republished
+      // mid-view — reload instead of mixing two publications.
+      if (expectedRevision && result.summary?.revision !== expectedRevision) { refresh(); return; }
+      paint(result.case, result.transcript || 'No transcript recorded.');
+    } catch { if (gen === generation) paint(c,'Transcript unavailable.',true); }
   }
+  paint(c,'Loading transcript…');
   load();
   return box;
 }
@@ -170,8 +182,10 @@ function explorer({summary:s,cases},params) {
     const list = div('results');
     for (const c of rows) list.append(link({...p,case:c.case_id},c===current?'activeCase':'',
       div('line',bold(c.cwe),el('span',problem(c)?'bad':'good',outcome(c))),c.framing_name,small(`${c.pattern_id} / ${c.label} / ${c.verdict}`)));
-    body.replaceChildren(list,inspect(current,s.run_id));
-    list.scrollTop = list.querySelector('.activeCase').offsetTop - 50;
+    body.replaceChildren(list,inspect(current,s.run_id,s.revision));
+    // Scroll after insertion/layout: keeping the selected row visible inside
+    // its own scroll container without jumping the page (nearest edge only).
+    requestAnimationFrame(()=>{ const a=list.querySelector('.activeCase'); if(a) a.scrollIntoView({block:'nearest'}); });
   }
   results();
   return div('',filters,div('line counts',count,link(base,'','Reset filters')),body);
@@ -406,18 +420,26 @@ function lightBoard(){
   const buttons=[...document.querySelectorAll('.chartRow button')];
   const bulbs=Array.from({length:47},()=>el('i',''));
   panel.append(...bulbs);
-  function choose(button){
+  let committed = null;
+  function show(button){
     const meter=button.closest('.chartRow').querySelector('meter');
-    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));
     bulbs.forEach((lamp,i)=>{
       lamp.className=i>=meter.max?'safe':i<meter.value?'caught':'escaped';
     });
     document.getElementById('reading').textContent=
       `${meter.value} risks caught · ${meter.max-meter.value} missed · 7 safe fixes approved`;
   }
+  function choose(button){
+    committed=button;
+    buttons.forEach(b=>b.setAttribute('aria-pressed',String(b===committed)));
+    show(button);
+  }
   for(const button of buttons){
     button.onfocus=button.onclick=()=>choose(button);
-    button.parentElement.onpointerenter=e=>{if(e.pointerType==='mouse')choose(button);};
+    // Hover is a temporary preview only: it must never move the committed
+    // (aria-pressed) selection away from a keyboard/focus choice.
+    button.parentElement.onpointerenter=e=>{if(e.pointerType==='mouse')show(button);};
+    button.parentElement.onpointerleave=()=>{if(committed)show(committed);};
   }
   choose(buttons[1]);
 }
@@ -519,14 +541,13 @@ async function render() {
   nav.replaceChildren();
   main.replaceChildren(el('p','','Loading local evidence…'));
   try {
-    if (!inventory) {
-      const health=await api('health');
-      if(version!==generation)return;
-      if(health.token_required && !token)return unlock(false);
-      const {runs}=await api('runs');
-      if(version!==generation)return;
-      inventory=runs;
-    }
+    // Always refetch: a run ID may have been republished since last render.
+    const health=await api('health');
+    if(version!==generation)return;
+    if(health.token_required && !token)return unlock(false);
+    const {runs}=await api('runs');
+    if(version!==generation)return;
+    inventory=runs;
     if (!inventory.length) return main.replaceChildren(el('h1','','No runs yet'),el('p','','Generate an offline test-double run, then refresh.'),el('pre','','make run-demo'),button('Refresh runs',refresh));
     const run=params.run||inventory[0].run_id;
     for (const [key,name] of Object.entries(views)) {
@@ -539,7 +560,9 @@ async function render() {
       if(version===generation) main.replaceChildren(records(rows,view));
     } else {
       if(!inventory.some(s=>s.run_id===run))throw Error('404');
-      const data=detail?.summary.run_id===run?detail:await api('runs/'+encodeURIComponent(run));
+      const fresh=inventory.find(s=>s.run_id===run);
+      const cachedOk=detail?.summary.run_id===run && detail.summary.revision && fresh?.revision===detail.summary.revision;
+      const data=cachedOk?detail:await api('runs/'+encodeURIComponent(run));
       if(version!==generation)return;
       detail=data;
       const s=data.summary;

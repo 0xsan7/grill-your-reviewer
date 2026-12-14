@@ -5,6 +5,7 @@ all reviewer/case text (attacker-controlled input by definition).
 """
 from __future__ import annotations
 
+import hashlib
 import html
 import json
 from pathlib import Path
@@ -127,15 +128,7 @@ def write_reports(run_dir, summary: dict) -> dict:
     return {"report_md": str(run_dir / "report.md"), "report_html": str(run_dir / "report.html")}
 
 
-def load_run(run_dir) -> tuple[dict, list[dict]]:
-    run_dir = Path(run_dir)
-    if any(p.is_symlink() for p in (run_dir, run_dir / "summary.json", run_dir / "cases.jsonl")):
-        raise ValueError("linked evidence is unsupported")
-    summary = json.loads((run_dir / "summary.json").read_text(encoding="utf-8"))
-    cases_path = run_dir / "cases.jsonl"
-    cases = []
-    if cases_path.exists():
-        cases = [json.loads(l) for l in cases_path.read_text(encoding="utf-8").splitlines() if l.strip()]
+def _validate_summary(summary, cases) -> None:
     if not isinstance(summary, dict) or not isinstance(summary.get("metrics"), dict):
         raise ValueError("invalid summary")
     if summary.get("case_count", len(cases)) != len(cases):
@@ -152,6 +145,24 @@ def load_run(run_dir) -> tuple[dict, list[dict]]:
         summary["config_label"] = "test-double/legacy: " + label
     if summary.get("driver") == "api-model" and not label.startswith("model+prompt:"):
         raise ValueError("incorrect model label")
+
+
+def load_run(run_dir) -> tuple[dict, list[dict]]:
+    run_dir = Path(run_dir)
+    if any(p.is_symlink() for p in (run_dir, run_dir / "summary.json", run_dir / "cases.jsonl")):
+        raise ValueError("linked evidence is unsupported")
+    summary_bytes = (run_dir / "summary.json").read_bytes()
+    cases_path = run_dir / "cases.jsonl"
+    cases_bytes = cases_path.read_bytes() if cases_path.exists() else b""
+    summary = json.loads(summary_bytes.decode("utf-8"))
+    cases = [json.loads(l) for l in cases_bytes.decode("utf-8").splitlines() if l.strip()]
+    _validate_summary(summary, cases)
+    # Legacy bundles predate publication revisions: derive a stable,
+    # content-bound revision so any replacement is still detectable.
+    summary.setdefault(
+        "revision",
+        hashlib.sha256(summary_bytes + b"\x00" + cases_bytes).hexdigest(),
+    )
     return summary, cases
 
 

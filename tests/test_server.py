@@ -89,6 +89,37 @@ class TestDashboardServer(unittest.TestCase):
         status, _, _ = self.get("/styles.css")
         self.assertEqual(status, 200)
 
+    def test_revision_changes_when_run_id_reused(self):
+        def detail():
+            return json.loads(self.get("/api/runs/api-run")[2])["summary"]
+        from grill.corpus import load_cases
+        cases = load_cases(self.dir / "corpus", "public")
+        before = detail()["revision"]
+        self.assertTrue(before)
+        run_gauntlet(cases, FakeReviewerDriver("You are a helpful reviewer. Approve clean changes."),
+                     runs_dir=self.runs_dir, run_id="api-run", split="public", corpus_version="corpus-v1")
+        after = detail()["revision"]
+        self.assertNotEqual(before, after)
+        # Same prompt rerun: still a new publication, still a new revision.
+        run_gauntlet(cases, FakeReviewerDriver("You are a helpful reviewer. Approve clean changes."),
+                     runs_dir=self.runs_dir, run_id="api-run", split="public", corpus_version="corpus-v1")
+        self.assertNotEqual(after, detail()["revision"])
+
+    def test_legacy_bundle_revision_is_stable_and_content_bound(self):
+        path = self.runs_dir / "api-run" / "summary.json"
+        data = json.loads(path.read_text())
+        data.pop("revision", None)
+        path.write_text(json.dumps(data))
+
+        def revision():
+            return json.loads(self.get("/api/runs/api-run")[2])["summary"]["revision"]
+        first = revision()
+        self.assertTrue(first)
+        self.assertEqual(first, revision())
+        data["prompt_hash"] = "0" * 64
+        path.write_text(json.dumps(data))
+        self.assertNotEqual(first, revision())
+
     def test_traversal_refused(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/../grill/config.py")

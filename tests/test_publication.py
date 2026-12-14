@@ -62,7 +62,16 @@ class Publication(unittest.TestCase):
                     self.assertIn('false-decline', text.lower())
 
     def test_scope_and_ranks(self):
-        rows = [self.row, dict(self.row, split='private'), dict(self.row, corpus_version='other')]
+        # Three verifiable cohorts (corpus/split/selection all differ per row):
+        # ranks restart at 1 in each. Legacy rows without a selection digest
+        # are unverifiable and unranked (see test_leaderboard).
+        rows = []
+        for i, overrides in enumerate(({}, {'split': 'private'}, {'corpus_version': 'other'})):
+            row = json.loads(json.dumps(self.row))
+            row.update(overrides)
+            row['metrics']['selection_sha256'] = str(i) * 64
+            row['run_id'] = f"run-{i}"
+            rows.append(row)
         page = render_leaderboard(rows)
         self.assertEqual(page.count('<tr><td>1</td>'), 3)
         self.assertNotIn('private held-out split for leaderboard runs', page)
