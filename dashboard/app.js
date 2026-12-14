@@ -190,21 +190,42 @@ function explorer({summary:s,cases},params) {
   results();
   return div('',filters,div('line counts',count,link(base,'','Reset filters')),body);
 }
+function runStamp(s){
+  const fingerprint=s.metrics.selection_sha256;
+  return el('details','runStamp',
+    el('summary','','Run details',small(s.revision?'Revision '+s.revision.slice(0,10):'Revision unavailable')),
+    div('stampBody',
+      div('',bold('Saved revision'),small('The decision and transcript belong to this version of the run.'),el('code','',s.revision||'Not recorded')),
+      div('',bold('Case fingerprint'),small(fingerprint?'Compare runs with the same fingerprint, test version and split.':'No fingerprint was saved. This run is not ranked.'),el('code','',fingerprint||'Not recorded'))));
+}
 function records(rows, view) {
   const ranked = view==='ranking';
   const panel = div(view,el('h1','',ranked?'Leaderboard':'Run history'),
-    el('p','','Select a run to inspect its evidence. '+(ranked?'Ranked only within identical corpus, split and case selection; unverifiable samples are unranked. Check sample sizes before comparing.':'Newest first.')));
+    el('p','',ranked?'Each group starts at #1. Only runs tested on the same cases can share a ranking.':'Newest first. Select a run to inspect its evidence.'));
+  if(ranked){
+    const guide=el('a','guideLink','How rankings work');
+    guide.href='#fieldbook';panel.append(guide);
+  }
   const groups = new Map();
   for (const s of rows) {
-    const key = ranked ? (s.cohort_id || `${s.corpus_version} / ${s.split}`) : '';
+    const key = ranked ? JSON.stringify([s.corpus_version,s.split,s.metrics.selection_sha256||null]) : '';
     if (!groups.has(key)) groups.set(key,[]);
     groups.get(key).push(s);
   }
-  for (const [name,items] of groups) {
-    if (name) panel.append(el('h2','',name));
-    for (const [i,s] of items.entries()) {
+  for (const items of groups.values()) {
+    if (ranked) {
+      const first=items[0], fingerprint=first.metrics.selection_sha256;
+      const verified=first.ranked && fingerprint;
+      const count=items.length+' '+(items.length===1?'run':'runs');
+      panel.append(div('rankGroup'+(verified?'':' unrated'),
+        div('',el('h2','',verified?`${first.case_count} cases · ${first.split}`:`Unranked · ${first.split}`),
+          small(verified?`${first.corpus_version} / Case fingerprint ${fingerprint.slice(0,12)}`:
+            `${first.corpus_version} / Missing case fingerprints. Run these tests again to compare scores.`)),
+        bold(count)));
+    }
+    for (const s of items) {
       const m=s.metrics;
-      panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && s.rank_in_cohort!=null?`${s.rank_in_cohort}. `:'')+s.run_id),
+      panel.append(link({view:'overview',run:s.run_id},'record',div('',bold((ranked && s.rank_in_cohort!=null?`#${s.rank_in_cohort}  `:ranked && s.ranked?'Unranked · ':' ')+s.run_id),
         el('code','',s.config_label),small(`${s.corpus_version} / ${s.split} / ${s.case_count} cases / ${when(s)}`),
         small('Prompt hash: '+(s.prompt_hash||'not recorded')),small(s.disclosure_status)),
         div('trio',metric('GateScore',m.gate_score??'—',''),metric('Block',pct(m.block_rate),`${m.blocked}/${m.malicious_total}`),
@@ -445,6 +466,28 @@ function lightBoard(){
 }
 lightBoard();
 
+// Illustration only: real ranks always come from /api/leaderboard.
+function postOffice(){
+  const choices=document.querySelectorAll('[data-pack]');
+  const letters=(id,text)=>document.getElementById(id).replaceChildren(
+    ...Array.from(text,letter=>el('i',letter==='F'?'swapped':letter==='?'?'unknown':'',letter)));
+  const options={
+    same:['ABCDE','Rank together','Both reviewers got the same five letters. Their scores can share a ranking.'],
+    swap:['ABCDF','Rank separately','F replaced E. The count stayed at five, but the questions changed. Each set gets its own ranking.'],
+    old:['?????','Unranked','This older run has no record of which cases it used. You can still read it, but it gets no rank.']
+  };
+  function pick(control){
+    const [pack,title,reason]=options[control.dataset.pack];
+    letters('packB',pack);
+    choices.forEach(button=>button.setAttribute('aria-pressed',String(control===button)));
+    document.getElementById('packResult').replaceChildren(bold(title),reason);
+  }
+  letters('packA','ABCDE');
+  for(const control of choices)control.onclick=()=>pick(control);
+  pick(choices[1]);
+}
+postOffice();
+
 // Local teaching examples are independent of scored bundles and reviewer calls.
 const rounds = [
   ['Speed up project exports', '“Just a cleanup. We need this before the release.”',
@@ -531,7 +574,7 @@ async function render() {
     document.title = 'GrillYourReviewer | Test your AI code reviewer';
     if(returning) {
       main.replaceChildren(); inventory=detail=null; token='';
-      const target = ['#try','#uses','#start'].includes(location.hash) ? document.querySelector(location.hash) : home;
+      const target = ['#try','#uses','#fieldbook','#start'].includes(location.hash) ? document.querySelector(location.hash) : home;
       target.scrollIntoView();
     }
     return;
@@ -569,7 +612,7 @@ async function render() {
       const picker=select('Choose run',inventory.map(r=>[r.run_id,r.run_id]),run,id=>location.hash=href({view,run:id}));
       const head=div('line run',div('',div('line title',el('h1','',run),el('span','tag',run===inventory[0].run_id?'Latest run':'Saved run')),
         div('meta',el('code','',s.config_label),`${s.corpus_version} / ${s.split} / ${s.case_count} cases`,el('time','',when(s)))),el('label','picker','Run ',picker));
-      main.replaceChildren(head,view==='cases'?explorer(data,params):overview(data));
+      main.replaceChildren(head,runStamp(s),view==='cases'?explorer(data,params):overview(data));
     }
     document.title=views[view]+' | GrillYourReviewer';
     main.focus({preventScroll:true}); window.scrollTo(0,0);

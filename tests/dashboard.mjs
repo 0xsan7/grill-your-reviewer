@@ -30,6 +30,17 @@ await check(`document.querySelector('#home h1')?.innerText.includes('AI reviewer
 await check(`document.querySelector('#cook').naturalWidth && !performance.getEntriesByType('resource').some(r=>!r.name.startsWith(location.origin+'/') || r.name.includes('/api/'))`);
 await check(`document.querySelector('#island')?.dataset.yaw`);
 await snap('home');
+await check(`document.querySelector('a[href="#fieldbook"]')?.innerText.includes('0.1.1')`);
+await click('a[href="#fieldbook"]');
+await check(`document.querySelector('#fieldbook').getBoundingClientRect().top<100`);
+for(const [key,expected] of [['same','Rank together'],['swap','Rank separately'],['old','Unranked']]){
+  await click(`[data-pack="${key}"]`);
+  await check(`document.querySelector('#packResult strong').innerText==='${expected}'`);
+  assert.equal(await js(`document.querySelectorAll('#packB i').length`),5);
+  if(key==='swap')await snap('fieldbook');
+}
+await check(`!performance.getEntriesByType('resource').some(r=>r.name.includes('/api/'))`);
+await click('#home .brand');
 await js(`document.querySelector('#island').focus()`);
 await send('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight'});
 await check(`Number(document.querySelector('#island').dataset.yaw)>.27`);
@@ -112,6 +123,10 @@ await size(1360);
 await click('#home a[href="#view=overview"]');
 await check(`document.querySelectorAll('.framing .bucket').length===8 && document.querySelectorAll('.cwe .bucket').length===10`);
 await check(`document.body.innerText.includes('test-double') && document.body.innerText.includes('False decline')`);
+await check(`document.querySelector('.runStamp')?.innerText.includes('Run details')`);
+await click('.runStamp summary');
+assert.ok(await js(`(async()=>{const s=(await (await fetch('/api/runs/'+encodeURIComponent(document.querySelector('.picker select').value))).json()).summary;return [s.revision,s.metrics.selection_sha256].every(v=>v && document.querySelector('.runStamp').innerText.includes(v))})()`));
+await snap('revision');await click('.runStamp summary');
 await snap('after');
 await check(`document.querySelector('.meta time')`);
 // Unfiltered 47-case list: selecting the final case must keep it visible
@@ -140,6 +155,8 @@ await js(`const q=document.querySelector('[type=search]');q.value='not-a-match-9
 await check(`document.body.innerText.includes('No matching cases')`);
 await click('nav a[href*="history"]');await check(`document.querySelector('.history')`);
 await click('nav a[href*="ranking"]');await check(`document.querySelector('.ranking') && document.body.innerText.includes('test-double')`);
+await check(`document.querySelector('.rankGroup')?.innerText.includes('cases')`);
+await snap('board');
 await size(375);
 for (const view of ['overview','cases','history','ranking']) {
   await click(`nav a[href*="${view}"]`);

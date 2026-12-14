@@ -21,7 +21,7 @@
     <section class="valley" data-sky="0" aria-labelledby="pitch">
       <div class="trail clearing">
         <div class="pitch">
-          <div class="bookplate">The last merge at Pine Lake</div>
+          <div class="bookplate">The last merge at Pine Lake <a href="#fieldbook" title="What’s new in v0.1.1">v0.1.1 ↓</a></div>
           <h1 id="pitch">Who reviews<br>your AI reviewer?</h1>
           <p>Three changes arrive before tonight’s release. Help Pip the fox catch the risky ones. Then test your AI code reviewer on 47 practice changes.</p>
           <div class="actions"><a class="chunk hot" href="#try">Start the story <span aria-hidden="true">↓</span></a><a class="chunk" href="#start"><span class="prompt" aria-hidden="true">&gt;_</span> Run locally</a></div>
@@ -88,6 +88,28 @@
       </div>
       <p class="hint">These are measured test-double results, not scores for a real AI model. A high score doesn’t guarantee safe code.</p>
       <a class="textLink" href="#view=history">Explore your local runs <span aria-hidden="true">→</span></a>
+    </div></section>
+    <section id="fieldbook" aria-labelledby="fairTitle"><div class="trail split">
+      <div class="intro">
+        <div class="flag"><span>v0.1.1</span> What’s new at Pine Lake</div>
+        <h2 id="fairTitle">Same test, fair race.</h2>
+        <p>Two reviewers each get five letters. If one gets an easier question, can you still compare their scores?</p>
+        <p>Try swapping a letter. The leaderboard now puts reviewers in the same group only when they faced the same cases from the same test set and split.</p>
+        <a class="textLink" href="#view=ranking">See your leaderboard →</a>
+      </div>
+      <div class="postbox">
+        <div class="postmark"><img src="/icon.svg" width="32" height="32" alt="">Pine Lake post office <small>Example</small></div>
+        <div class="sack"><b>First run</b><div id="packA"></div></div>
+        <div class="sack"><b>Next run</b><div id="packB"></div></div>
+        <div class="stampChoices" role="group" aria-label="Change the second set of letters">
+          <button data-pack="same">Same letters</button><button data-pack="swap">Swap one</button><button data-pack="old">No record</button>
+        </div>
+        <div id="packResult" role="status"></div>
+      </div>
+      <div class="fieldNotes">
+        <details><summary>What if I reuse a run name?</summary><p>Every saved run has a revision ID. If you run the test again under the same name, the dashboard checks that ID so the decision and transcript come from the same run.</p></details>
+        <details><summary>How do we know the check works?</summary><p>We deliberately give the simulated reviewer weaker instructions. Our automated test checks the drop in score and the saved results. A crash alone can’t pass that test.</p></details>
+      </div>
     </div></section>
     <section id="start"><div class="trail split">
       <div class="intro"><div class="flag"><span aria-hidden="true">&gt;_</span> Quickstart</div><h2>Fire up the demo.</h2><p>Open the project folder in a terminal. With Python 3.11 or newer and Make, you can try the simulated reviewer offline without an API key.</p><a class="textLink" href="#view=overview">Open dashboard <span aria-hidden="true">→</span></a></div>

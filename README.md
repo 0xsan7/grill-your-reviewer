@@ -2,7 +2,7 @@
 
 **Test your AI code reviewer before you trust it.** Give it practice code changes and see which risks it misses and which good fixes it blocks.
 
-![GrillYourReviewer home page: a fox grills a code change beside a lake. Choose Try a review or Run locally.](docs/images/home.png)
+![GrillYourReviewer home page: a fox grills a code change beside a lake. Choose Start the story or Run locally.](docs/images/home.png)
 
 ## Would you approve this change?
 
@@ -30,7 +30,8 @@ make serve
 Open **[http://127.0.0.1:8765](http://127.0.0.1:8765)** in your browser.
 
 - **Start the story** to help Pip review three changes before midnight. Move your pointer or drag to turn the island. Tap Pip for a clue. Your answers don’t change the bot’s score.
-- **Dashboard** to see how the simulated reviewer handled all 47 demo cases.
+- **Dashboard** to see how the simulated reviewer handled all 47 demo cases. Open **Run details** to see which saved version you’re reading.
+- **[Pine Lake post office](http://127.0.0.1:8765/#fieldbook)** to try swapping one letter and see why equal-sized tests don’t always belong in the same ranking.
 
 Press `Ctrl+C` in the terminal to stop the site.
 

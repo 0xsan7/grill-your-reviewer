@@ -166,3 +166,36 @@
 #home .chartRow:has(button:hover){background:#fff0c7}
 #home.still #lights i{transition:none}
 @media(max-width:700px){#pipNote{width:70%;top:1%;left:1%;font-size:12px;padding:8px}#lights{grid-template-columns:repeat(16,1fr)}#reading{font-size:13px}#home .lanterns{padding:16px}#home .chartRow button{font-size:13px;padding:5px 2px;overflow-wrap:anywhere}.lens span:after{content:'Drag · Tap Pip'}#marks b{width:31px}}
+/* Pine Lake post office: an unscored example, with one letter out of place. */
+#home .bookplate a{background:#fff5cd;border:1.5px solid;border-radius:5px;box-shadow:0 2px var(--night);padding:3px 8px;color:var(--night);white-space:nowrap;letter-spacing:0;font-size:12px}
+#home .bookplate a:hover{background:#ffd257}
+#home #fieldbook{background:#fae5bd}
+#fieldbook .split{row-gap:48px}
+.postbox{background:#fffaf0;box-shadow:6px 7px #192a36;border:2px solid;border-radius:12px;overflow:hidden;padding:0 clamp(16px,2.4vw,34px) 24px;min-width:0}
+.postbox:before{content:'';display:block;height:9px;margin-inline:-40px;background:repeating-linear-gradient(-50deg,#e86839 0 14px,transparent 14px 26px,#25685d 26px 40px,transparent 40px 52px)}
+.postmark,.sack,.sack>div,.stampChoices{display:flex;align-items:center;gap:10px}
+.postmark{font:700 16px var(--mono);padding:18px 0;border-bottom:1px dashed #a89b7b}
+.postmark small{margin-left:auto;color:#586553;font-size:12px}
+.sack{margin:22px 0;font-size:15px}.sack b{width:75px}.sack>div{flex:1}
+.sack i{position:relative;flex:1;text-align:center;background:#ffe5a2;color:#192a36;border:2px solid;border-radius:4px;box-shadow:0 3px #192a36;font:800 18px/1 var(--mono);padding:15px 0 6px;overflow:hidden}
+.sack i:before{content:'';position:absolute;left:0;top:0;width:100%;height:12px;background:#bc8543;clip-path:polygon(0 0,100% 0,50% 100%)}
+.sack i.swapped{background:#ff9362;transform:rotate(7deg) translateY(-5px)}.sack i.unknown{background:#e2e4dc;border-style:dashed;box-shadow:none}.sack i.unknown:before{background:#9eab9f}
+#home .stampChoices button{flex:1;color:var(--night);background:transparent;border:1px solid #ac9676;min-height:44px;font-size:14px;font-weight:700;padding:6px}
+#home .stampChoices button:hover{border-color:#192a36}
+#home .stampChoices button[aria-pressed=true]{background:#194d46;color:#fff9e9;border-color:#194d46}
+#packResult{font-size:16px;min-height:6em;padding-top:17px}#packResult strong{display:block;color:#16584d;font-size:18px}
+.fieldNotes{grid-column:1/-1;border-top:1px solid #8d785a}
+.fieldNotes details{border-bottom:1px solid #8d785a}.fieldNotes summary{cursor:pointer;font-weight:700;padding:17px 0}.fieldNotes summary:hover{color:#16584d}
+#home .fieldNotes p{margin:0 0 20px;max-width:72ch;font-size:16px}
+@media(max-width:700px){.postmark{font-size:13px;gap:6px}.postmark img{width:24px;height:24px}.postmark small{font-size:10px}.sack{font-size:13px}.sack b{width:56px}.sack>div,.stampChoices{gap:5px}.sack i{font-size:14px}.sack i:before{height:10px}#home .stampChoices button{font-size:13px;padding:5px}#packResult{font-size:14px;min-height:8em}#home .bookplate{justify-content:center;flex-wrap:wrap;gap:6px}#home .bookplate a{font-size:11px;padding:3px 5px}}
+#fieldbook .intro p+p{margin-top:12px}
+.runStamp{margin:0 0 18px;border-block:1px solid var(--line)}
+.runStamp summary,.guideLink{font-size:14px;color:#10584c;cursor:pointer;font-weight:700}
+.runStamp summary{padding:9px 0;width:fit-content}.runStamp summary small{display:inline;margin-left:14px;font-weight:500;font-family:ui-monospace,monospace}
+.stampBody{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px;padding-bottom:16px}
+.stampBody small,.rankGroup small{display:block;margin:4px 0}.stampBody code{overflow-wrap:anywhere;white-space:normal;font-size:12px}
+.guideLink{display:inline-block;margin-top:8px;text-decoration:underline;text-underline-offset:4px}
+.rankGroup{display:flex;align-items:center;justify-content:space-between;padding:13px 18px;border-left:4px solid #19695d;background:#e0efe6;gap:12px;margin:26px 0 10px;border-radius:4px}
+.rankGroup h2{font-size:19px;letter-spacing:-.03em;margin:0}.rankGroup strong{flex:none;font-size:14px}.rankGroup small{color:#385449;overflow-wrap:anywhere}
+.rankGroup.unrated{background:#faebcf;border-color:#bf7526}.rankGroup.unrated small{color:#674d24}
+@media(max-width:700px){.stampBody{grid-template-columns:minmax(0,1fr);gap:12px}.runStamp summary small{font-size:11px;margin-left:6px}.rankGroup{padding:12px}.rankGroup h2{font-size:17px}}
