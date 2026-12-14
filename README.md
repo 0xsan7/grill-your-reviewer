@@ -84,6 +84,19 @@ python3 -m grill.cli run --reviewer fake --prompt prompts/naive.md --run-id demo
 
 Select **Refresh** in the dashboard, then **Runs** to compare the two. These numbers show how the demo works. They don’t measure a real AI product.
 
+### Practice, benchmark, historical, live — know which data you’re looking at
+
+Every run carries a visible **data mode** so a demonstration can never be mistaken for a measured result:
+
+| Mode | Test cases | Reviewer | Available today |
+| --- | --- | --- | --- |
+| **Practice** | Synthetic (the 47 demo cases) | Simulated test-double | ✅ `make run-demo` — no API key needed, costs $0 |
+| **Benchmark** | Synthetic (same 47 cases) | Real AI model via `api-model` | ✅ add one provider key to `.env` (see [RUNBOOK](RUNBOOK.md)); Gemini's free tier works if your account has it |
+| **Historical** | SEVRA-imported / reviewed historical changes | Real AI model | ✅ importer ready (`grill corpus import-sevra --license-verified`); curated sets follow licensing review |
+| **Live** | Authorized repository activity | Real AI model | 🔜 reserved mode label; no live ingestion in v1 |
+
+`demo-secure` is always **Practice** — keep it available for exploring the dashboard without keys. Real-model runs on the same cases appear as **Benchmark**, ranked separately, with actual responses, latency, and estimated cost in their evidence bundles.
+
 ## Test your own reviewer
 
 - **Using an AI model directly?** `api-model` tests a model with your instructions. Keep keys in a local `.env` file using [the example](.env.example). Calls can cost money. The budget check is an estimate, not a spending limit.

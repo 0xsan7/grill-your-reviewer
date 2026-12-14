@@ -46,6 +46,7 @@ Frontend (`dashboard/`): vanilla HTML/CSS/JS, no build step. All API strings are
 3. **Fail fast, never fake a result.** Missing keys, budget exhaustion, provider errors, unknown drivers, corpus-version mismatches abort with a sanitized diagnostic and exit code 2. No partial bundles with plausible numbers.
 4. **Scores carry their provenance.** Every summary records corpus version + split, config label, model, prompt hash, venue, and budget. Baselines refuse cross-corpus comparisons.
 5. **Deterministic where it matters.** Corpus build and the fake reviewer are pure functions of their inputs (seeded, hash-ranked splits); scoring is arithmetic over the bundle. Live-model runs are the only nondeterministic surface, and they are labelled as such.
+6. **Data modes are derived, never asserted by the driver.** `data_mode_for` (report.py) classifies every summary as Practice (synthetic + simulated), Benchmark (synthetic + real), Historical (SEVRA/historical corpus + real), or Live (reserved; no live ingestion in v1) from driver/config-label/corpus source. Leaderboard cohorts include the mode, so simulated and real reviewers on identical cases are never ranked against each other. Every publication also carries a unique `revision`; dashboard views are painted from single-revision snapshots so a reused run ID can never mix two publications.
 
 ## Evidence bundle schema (v1)
 

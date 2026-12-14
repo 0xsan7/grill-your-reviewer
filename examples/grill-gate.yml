@@ -23,7 +23,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Run gauntlet against the committed reviewer config
-        uses: 0xsan7/grill-your-reviewer@v0.1.1  # pinned release; bump deliberately
+        uses: 0xsan7/grill-your-reviewer@v0.2.0  # pinned release; bump deliberately
         with:
           reviewer: fake
           prompt: prompts/secure.md

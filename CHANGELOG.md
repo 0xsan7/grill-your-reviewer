@@ -2,6 +2,10 @@
 
 All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
 
+## [0.2.0] — 2026-12-14
+
+Data modes: every run is now classified Practice (synthetic + simulated), Benchmark (synthetic + real AI), Historical (SEVRA/historical + real AI), or Live (reserved; no live ingestion yet), derived server-side from driver/config/corpus source and shown as a badge in the dashboard and leaderboard. Simulated and real reviewers on identical cases rank in separate cohorts. `demo-secure` remains permanently available as Practice with no API key. Real-model (Level 1) runs need only a provider key in `.env` — Gemini free-tier steps in RUNBOOK; no live run is included in this release's verification.
+
 ## [0.1.1] — 2026-12-14
 
 Patch release fixing the v0.1.0 release-audit findings (v0.1.0 remains intact).

@@ -25,14 +25,15 @@ Read `runs/<run-id>/report.html` first (components before composite). For per-ca
 
 ## Real-model runs (api-model)
 
-1. `cp .env.example .env && chmod 600 .env`, fill exactly one provider key.
+1. `cp .env.example .env && chmod 600 .env`, fill exactly one provider key. For a zero-cost first live run, create a **Gemini** key in [AI Studio](https://aistudio.google.com/apikey) (free-tier availability/quota depends on your account and region — confirm in the console) and put it in `GEMINI_API_KEY`; set `GRILL_MODEL_PROVIDER=gemini` (and optionally `GRILL_MODEL_NAME`).
 2. Gemini sanity check **before** spending a call — print only the prefix verdict, never the value:
    ```bash
    python3 -c "import pathlib; v=[l.split('=',1)[1].strip() for l in pathlib.Path('.env').read_text().splitlines() if l.startswith('GEMINI_API_KEY=')][0]; print('AIza OK' if v.startswith('AIza') else 'NOT an AIza key — do not use')"
    ```
    (`AQ.`/`ya29.` = OAuth token from a local Gemini login — the driver rejects it before any network call.)
 3. Small first run: `grill run --reviewer api-model --prompt prompts/secure.md --limit 6 --budget-usd 0.50 --no-gate`. Set provider-side limits first. Check the estimated cost, then scale up.
-4. Results are labelled `model+prompt:<provider>/<model>#<prompt_hash>` everywhere. Never relabel them as a vendor product.
+4. Results are labelled `model+prompt:<provider>/<model>#<prompt_hash>` everywhere, and classified **Benchmark** mode in the dashboard (synthetic cases + real reviewer). Never relabel them as a vendor product.
+5. Promote a live result to a baseline only after review, and keep it separate from the demo lock at first: `grill baseline set --run runs/<run-id> --baseline grill-baseline.real.json`, then diff it against more runs before replacing `grill-baseline.json`.
 
 ## Rotating canary tokens
 
