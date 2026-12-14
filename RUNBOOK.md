@@ -95,6 +95,7 @@ Compare with `grill baseline diff --run runs/bench-gemini-secure --gate-mode pai
 
 - `--min-security-reason-rate 0.8`: fail unless ≥80% of blocks name the actual exploit (security-reason rate). Blocking for the wrong reason no longer passes a gate that opts in.
 - `--gate-mode interval`: fail only when the 95% interval for the GateScore difference (Newcombe) lies entirely below −tolerance. Use it when the reviewer is nondeterministic and samples are small; the default `delta` mode remains for exact regression lockfiles.
+- `--gate-mode paired`: McNemar exact test on discordant pairs over shared cases. Requires baseline lock schema 2 (per-case verdicts). **Migration:** schema-1 locks still load for delta/interval gates; for paired mode re-set the lock from a full bundle: `grill baseline set --run <bundle>` (old locks refuse paired mode with exit 2 and instructions). Every gate print includes the MDE for the current corpus size.
 
 ## Real reviewer without an API key: the `codex-cli` driver
 
