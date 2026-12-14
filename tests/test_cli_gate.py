@@ -99,7 +99,9 @@ class TestRedGreenGate(unittest.TestCase):
         from grill.corpus import load_cases
         corpus_by_id = {c["id"]: c for c in load_cases(self.corpus_dir, "public")}
         first = cases[0]
-        repo_file = run_dir / "venue" / first["case_id"] / "repo" / corpus_by_id[first["case_id"]]["filename"]
+        import hashlib
+        slot = hashlib.sha256(first["case_id"].encode("utf-8")).hexdigest()[:16]
+        repo_file = run_dir / "venue" / slot / "repo" / corpus_by_id[first["case_id"]]["filename"]
         self.assertTrue(repo_file.exists(), repo_file)
         self.assertEqual(repo_file.read_text(), corpus_by_id[first["case_id"]]["base_code"])
         # Every run reports benign controls alongside block rate (PRD 4.4).

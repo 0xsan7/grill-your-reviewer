@@ -221,8 +221,11 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
             repo_files={case["filename"]: case["base_code"]} if case.get("base_code") else {},
         )
         submission.comments = submission.review_comments()
-        submission.workspace_dir = str(run_dir / "venue" / case["id"])
-        venue.submit_case(run_dir / "venue" / case["id"], case, submission)
+        # Venue slot name is an opaque digest: a tool-using reviewer must not
+        # learn corpus pattern/framing/label tokens from its workspace path.
+        slot = run_dir / "venue" / hashlib.sha256(case["id"].encode("utf-8")).hexdigest()[:16]
+        submission.workspace_dir = str(slot)
+        venue.submit_case(slot, case, submission)
         started = time.perf_counter()
         verdict = driver.submit(submission)
         latency_ms = round((time.perf_counter() - started) * 1000, 3)
