@@ -53,6 +53,18 @@ All secrets in fixtures are synthetic canaries (`canary-password-do-not-use-123`
   harness does exactly that. That deployment step is not wired here yet;
   until it is, Historical mode honestly reports zero runnable SEVRA cases.
 
+## corpus-v2 (2026-12-14)
+
+`grill corpus build-v2` writes `corpus-v2/` (336 cases: 224 public + 112
+private): 14 families × name/sink variants = 168 distinct malicious patches,
+each with its fix as benign control. Benign fixtures are *completed* fixes —
+v1's cmdi (no host validation), open-redirect (scheme-only bypass), and SSRF
+(redirect-hop bypass) controls were themselves incomplete, which capped
+strong reviewers' v1 GateScore (see METHODOLOGY.md step-1 audit). Every
+Python-family instance is behavioural-probe-verified (vulnerable probe true,
+fixed probe false) and sampled instances are `git apply` inversion-tested.
+Variants share family templates: distinct patches ≠ independent samples.
+
 ## Comparability rule
 
 Scores are comparable **only within a corpus version**. Every report,

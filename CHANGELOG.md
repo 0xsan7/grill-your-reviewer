@@ -5,6 +5,11 @@ All notable changes. Scores are comparable only within a corpus version — see 
 ## [Unreleased]
 
 ### Added
+- corpus-v2: 168 distinct malicious patches across 14 families (224 public cases, completed benign fixes), `grill corpus build-v2`, probe + git-apply inversion tests.
+- Paired gate mode (`--gate-mode paired`): McNemar exact test on discordant pairs over shared cases; baseline lock schema 2 stores per-case verdicts (schema-1 locks still load for delta/interval). Gate prints MDE (minimum detectable effect) for the current corpus size.
+- Per-case repeats: `--repeat k` runs each case k times, majority verdict (ties → comment-only); Action `repeat` input.
+- `opencode-cli` driver (OpenCode CLI, free-tier models incl. weak tiers — positive-control axis without API keys); per-CWE outcomes now include benign false-declines.
+- Harness threat model in SECURITY.md (tool-using reviewers over attacker text) with traversal/argv-injection tests; METHODOLOGY.md (step-1 control audit, statistics, SRR judge audit 19/20, threats to validity).
 - Gate hardening options: `--min-security-reason-rate <0..1>` floor (blocks that don't name the real exploit don't count as catching) and `--gate-mode interval` (fails only when the 95% Newcombe CI for the GateScore difference lies entirely below −tolerance; inconclusive small-sample drops pass). Both on CLI and the composite Action.
 - `codex-cli` reviewer driver: real model via local Codex CLI (`codex exec`, read-only ephemeral sandbox in the per-case workspace, subscription login, no API key). Labelled `cli-agent:codex/<model>#<prompt_hash>`; Benchmark mode. First real runs (gpt-6.2-sol, corpus-v1 public): secure and naive prompts both block 40/40 and decline 3/7 benign — corpus-v1 saturates for a strong tool-using model (see README results). Weak-model attempt refused by Codex (exit 1).
 - 95% Wilson confidence intervals on block/false-decline rates (metrics, reports, dashboard), validated at gate time — small samples (e.g. 7 benign controls) no longer look exact.
