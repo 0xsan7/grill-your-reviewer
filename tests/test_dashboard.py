@@ -59,7 +59,9 @@ class DashboardBoundary(unittest.TestCase):
         self.assertIs(health['token_required'], False)
 
     def test_generic_failure(self):
-        with patch('grill.server.load_run', side_effect=OSError('private-marker')):
+        # Detail reads go through _snapshot -> _validate_summary; a failure
+        # there must surface as a generic 500 with no internal detail leaked.
+        with patch('grill.server._validate_summary', side_effect=OSError('private-marker')):
             self.assertNotIn('private-marker', str(self.request('/api/runs/api-run', 500)))
 
     def test_paths_and_verbs(self):
