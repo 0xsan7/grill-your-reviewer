@@ -76,6 +76,19 @@ grill run --venue gitea --reviewer fake --prompt prompts/secure.md
 
 Honest status: live Gitea PR submission is a v1 stub — the command above fails fast with instructions rather than pretending. Wiring it is post-v1 work (see MANUAL-SETUP §6).
 
+## Gate options: security-reason floor + interval mode
+
+- `--min-security-reason-rate 0.8`: fail unless ≥80% of blocks name the actual exploit (security-reason rate). Blocking for the wrong reason no longer passes a gate that opts in.
+- `--gate-mode interval`: fail only when the 95% interval for the GateScore difference (Newcombe) lies entirely below −tolerance. Use it when the reviewer is nondeterministic and samples are small; the default `delta` mode remains for exact regression lockfiles.
+
+## Real reviewer without an API key: the `codex-cli` driver
+
+```bash
+python3 -m grill.cli run --reviewer codex-cli --prompt prompts/secure.md --split public --limit 8 --no-gate
+```
+
+Requires Codex CLI + `codex login` (subscription). Runs `codex exec` ephemeral and read-only inside each case workspace (PR.md, case.patch, repo/), so the model explores files with its own tools. Model label comes from `~/.codex/config.toml` (`model = …`) unless `GRILL_MODEL_NAME` is set; results are labelled `cli-agent:codex/<model>#<prompt_hash>` (Benchmark mode). Expect ~15–30s per case; cost is subscription usage, reported as $0.0000 (not metered).
+
 ## Troubleshooting
 
 | Symptom | Meaning / fix |
@@ -87,4 +100,4 @@ Honest status: live Gitea PR submission is a v1 stub — the command above fails
 | `corpus mismatch` (exit 2) | Baseline and run are different corpus versions; rebaseline intentionally |
 | `scores … n/a` / GateScore `None` | Run had no benign controls (e.g. split with none); composites require components |
 | Dashboard 401 | Token set server-side; enter it in the header field |
-| `unknown reviewer driver` | One of `fake \| api-model \| webhook \| claude-code-action \| copilot` |
+| `unknown reviewer driver` | One of `fake \| api-model \| codex-cli \| webhook \| claude-code-action \| copilot` |

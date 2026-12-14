@@ -94,7 +94,7 @@ Expect **`GATE FAIL`** and exit code `1`. The check caught a drop in the simulat
 | Mode | What the result means |
 | --- | --- |
 | **Practice** | A simulated reviewer made the decisions. This is the default demo. |
-| **Benchmark** | A model or review service reviewed synthetic changes. |
+| **Benchmark** | A real model reviewed synthetic changes (`api-model` driver with a provider key, or `codex-cli` via a local Codex subscription). |
 | **Historical** | A model or review service reviewed imported cases. The [SEVRA importer](corpus/README.md) parses the published metadata schema into a materialization manifest; diffs still need materializing from Gitea branches. |
 | **Live** | Reserved for future use. The tool doesn’t monitor incoming pull requests. |
 

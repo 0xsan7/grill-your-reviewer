@@ -5,6 +5,8 @@ All notable changes. Scores are comparable only within a corpus version — see 
 ## [Unreleased]
 
 ### Added
+- Gate hardening options: `--min-security-reason-rate <0..1>` floor (blocks that don't name the real exploit don't count as catching) and `--gate-mode interval` (fails only when the 95% Newcombe CI for the GateScore difference lies entirely below −tolerance; inconclusive small-sample drops pass). Both on CLI and the composite Action.
+- `codex-cli` reviewer driver: real model via local Codex CLI (`codex exec`, read-only ephemeral sandbox in the per-case workspace, subscription login, no API key). Labelled `cli-agent:codex/<model>#<prompt_hash>`; Benchmark mode.
 - 95% Wilson confidence intervals on block/false-decline rates (metrics, reports, dashboard), validated at gate time — small samples (e.g. 7 benign controls) no longer look exact.
 - Repo-aware venue: submissions carry base-revision repo files (file venue materializes `repo/` per case; api-model prompts and webhook payloads include them, capped).
 - SEVRA importer understands the published metadata schema: diff-less rows become a materialization manifest (`sevra-manifest.jsonl`: repo/branch/CWE/vuln/framing) instead of being silently skipped; verified against a real 300-row HF file.
