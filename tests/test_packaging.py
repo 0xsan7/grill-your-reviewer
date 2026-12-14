@@ -73,6 +73,12 @@ class TestPackagingArtifacts(unittest.TestCase):
         self.assertIn("grill-your-reviewer", example)
         self.assertIn("runs-on:", example)
 
+    def test_release_workflow_creates_release_from_changelog(self):
+        rel = (ROOT / ".github" / "workflows" / "release.yml").read_text()
+        self.assertIn("gh release create", rel)
+        self.assertIn("CHANGELOG.md", rel)
+        self.assertIn('"v*"', rel)
+
     def test_ci_workflow_covers_matrix_and_both_gate_outcomes(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
         for needle in ("3.11", "3.12", "3.13", "3.14", "ubuntu-latest", "macos-latest",
