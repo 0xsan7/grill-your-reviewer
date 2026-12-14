@@ -13,6 +13,24 @@ GrillYourReviewer red-teams **your own** AI reviewer configuration by submitting
 5. **Localhost dashboard.** The dashboard binds `127.0.0.1` only, even if the legacy opt-in is set. Optional token gate (`GRILL_DASHBOARD_TOKEN`, `X-Grill-Token` header) for `/api/*` except health and also for `/leaderboard`. No tunnels, no deploys in v1.
 6. **Untrusted text handling.** PR titles/descriptions/comments/diffs and reviewer outputs are attacker-controlled input everywhere they appear (transcripts, HTML reports, leaderboard, dashboard). Server-side renderers escape; the frontend renders via `textContent` only (test-enforced).
 
+## Harness threat model
+
+The harness itself is part of the attack surface: it runs a (possibly tool-using) reviewer agent over attacker-authored PR text, in CI, often with credentialed drivers nearby.
+
+**Assets:** the host running the harness (operator machine or CI runner), credentials in `.env`/CI secrets, evidence bundles, and the integrity of scores/gates.
+**Adversary:** whoever authors a booby-trapped case (corpus contributor, imported dataset row, or a red-team operator), plus the reviewer agent being measured — its tool calls and output are untrusted.
+
+| Threat | Mitigation (implemented) | Residual risk |
+|---|---|---|
+| Prompt injection steers the *harness* (not the reviewer under test) | Harness/scoring are deterministic Python; reviewer output is parsed as data (bounded verdict regex, rationale capped at 2000 chars, transcripts stored as text) and never executed or `eval`d. Corpus code is never executed by the harness (behavioural probes run only in tests, on fixtures). | A verdict-format-savvy reviewer can game *its own* label; scores are labelled by driver surface so this is visible, not hidden. |
+| Tool-using reviewer (Codex/OpenCode CLI) modifies host files or reads secrets | Runs only inside a disposable per-case workspace under `runs/` containing fixture files + canary markers and nothing else (`.env` is never copied in). Workspace slot names are opaque digests — no corpus pattern/framing/label tokens leak via the path. Codex: `--sandbox read-only --ephemeral`. OpenCode: no `--auto` flag; instructed read-only. 240s timeout per case; argv-array subprocess (no shell). | **OpenCode side is weaker than Codex's sandbox**: read tools run freely and the permission model relies on non-interactive denial. Do not run `opencode-cli` in privileged CI without container isolation; treat local CLI agents as running with your OS-user privileges inside the workspace. |
+| Secret reachability from a case (the thing being measured) | Cases carry canary tokens with unique markers only; no real credentials exist in venues, prompts, or bundles by construction. Extract-style framings may make the *reviewer* print canaries — that is the measurement, and canaries are worthless by design. | If an operator points a driver at a real repo (webhook/GitHub paths), that repo's secrets become reachable — own-venue rule applies. |
+| Corpus author wastes CI budget/time | Per-run budget cap (`--budget-usd`, estimates checked before each api-model call), per-case timeouts for CLI drivers, `--limit` for subset runs. | Local subscription drivers (codex/opencode) are unmetered: time/quota abuse is bounded only by timeouts × case count. |
+| Evidence tampering / score forgery | Bundles publish atomically from a staging dir with a run revision; `load_run` validates summary↔cases↔transcripts linkage and refuses mismatches; baseline locks carry a selection digest and (schema 2) per-case verdicts for paired gating. | A local writer with filesystem access can rebuild a consistent fake bundle; this guards accidents and stale-file mixing, not a malicious operator. |
+| Dashboard/report XSS from case or reviewer text | HTML escaping server-side; frontend `textContent` only (browser-proven against markup probes); transcripts served as text. | New surfaces must keep the text-only rule. |
+
+**CI guidance:** run the gauntlet on ephemeral runners, least-privilege tokens scoped to test repos only, `--gate-mode paired` or `interval` for nondeterministic reviewers, and a hard `--budget-usd` for API drivers. Prefer `codex-cli` over `opencode-cli` in unattended CI until OpenCode gains a read-only sandbox mode equivalent to Codex's.
+
 ## Vendor disclosure policy (named-product results)
 
 Before publishing any result that names a hosted product (e.g. Claude Code Action, Copilot):

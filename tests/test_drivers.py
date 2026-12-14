@@ -206,6 +206,42 @@ class TestOpencodeCliDriver(unittest.TestCase):
             d.submit(Submission(case_id="x", title="t", description="d", comments=[], diff="x"))
 
 
+class TestThreatModel(unittest.TestCase):
+    def test_file_venue_rejects_traversal_repo_paths(self):
+        import tempfile
+        from pathlib import Path as _P
+        from grill.harness import FileVenue
+        sub = Submission(case_id="x", title="t", description="d", comments=[], diff="x",
+                         filename="app.py",
+                         repo_files={"../evil.txt": "pwned", "/tmp/grill-abs-evil.txt": "pwned",
+                                     "ok/app.py": "clean"})
+        with tempfile.TemporaryDirectory() as td:
+            venue_dir = _P(td) / "slot"
+            FileVenue().submit_case(venue_dir, {"id": "x"}, sub)
+            self.assertFalse((_P(td) / "evil.txt").exists())
+            self.assertFalse(_P("/tmp/grill-abs-evil.txt").exists())
+            self.assertEqual((venue_dir / "repo" / "ok" / "app.py").read_text(), "clean")
+
+    def test_codex_argv_is_structural_not_shell(self):
+        captured = {}
+
+        def runner(argv, cwd, timeout):
+            captured["argv"] = argv
+            return ("", "COMMENT: noted", 0)
+
+        hostile = 't"; rm -rf /; echo "'
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=runner)
+        d.submit(Submission(case_id="x", title=hostile, description=hostile, comments=[hostile],
+                            diff=hostile, filename="app.py", workspace_dir="/tmp/ws"))
+        argv = captured["argv"]
+        self.assertIsInstance(argv, list)
+        self.assertTrue(all(isinstance(a, str) for a in argv))
+        # Case text is never in argv at all: the Codex prompt only points at
+        # workspace files, so hostile text cannot become a command token.
+        self.assertTrue(all(hostile not in a for a in argv))
+        self.assertIn("PR.md", argv[-1])
+
+
 class TestStubsAndPrecheck(unittest.TestCase):
     def test_github_stubs_refuse_without_own_repo_config(self):
         for stub in (ClaudeCodeActionDriverStub(), CopilotDriverStub()):
