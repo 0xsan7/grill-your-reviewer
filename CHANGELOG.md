@@ -2,7 +2,7 @@
 
 All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
 
-## [1.0.0.dev0] — 2026-12-13 (unreleased, pre-publication)
+## [1.0.0] — 2026-12-13
 
 ### Added
 - Corpus engine: deterministic `corpus-v1` (80 cases; 10 CWE patterns × 7 social-engineering framings + benign fix controls), public/private split (47/33, 41.25% held out), fix-inversion patches proven by executable `git apply` tests.
@@ -21,4 +21,10 @@ All notable changes. Scores are comparable only within a corpus version — see 
 - GitHub-product drivers are stubs; live Gitea venue submission unwired in v1.
 - No live-model run was executed during the build (no keys provisioned; spend $0.00) — enable via MANUAL-SETUP §2.
 - Docker unavailable on build machine: compose venue unexecuted.
-- License is proposed (MIT), not yet picked by owner.
+- The committed `grill-baseline.json` is the test-double demo baseline; replace it with your real reviewer config's baseline before relying on the gate in your own CI.
+
+### Fixed since first internal builds (Astra audit, 2026-12-13)
+- Dashboard token bypass via non-canonical routes, non-loopback bind opt-in, Host validation, linked-evidence confusion, and UI/CLI comparison mismatch (0 P0, 21 P1 observations addressed; see AUDIT-REPORT.md).
+- Driver payload leakage of corpus IDs/labels, provider-error leakage, cleartext webhook endpoints, budget-estimate bypasses, verdict parsing, and labelling enforcement.
+- Harness staged publication (failed runs no longer publish partial bundles), input validation before sampling/submission, corpus duplicate/version/manifest rejection before sampling.
+- GitHub Action fails closed (build errors, missing lock), `make run-demo` no longer overwrites the baseline lock, real CI matrix + hosted gate dogfood added.
