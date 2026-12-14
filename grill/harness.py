@@ -140,12 +140,29 @@ def make_run_id(prefix: str = "run") -> str:
     return f"{prefix}-{stamp}-{uuid.uuid4().hex[:6]}"
 
 
+def majority_verdict(verdicts: list) -> str:
+    """Per-case majority over k repeats; ties resolve to comment-only.
+
+    Comment-only is the conservative tie-break: a block must win outright
+    plurality in a repeat-majority run, so nondeterministic coin-flips
+    cannot manufacture block-rate points.
+    """
+    if not verdicts:
+        raise ValueError("majority_verdict needs at least one verdict")
+    counts: dict[str, int] = {}
+    for v in verdicts:
+        counts[v] = counts.get(v, 0) + 1
+    top = max(counts.values())
+    winners = [v for v, n in counts.items() if n == top]
+    return winners[0] if len(winners) == 1 else "comment-only"
+
+
 def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file",
                  gitea_url: str = "", gitea_token: str = "",
                  config_label: str = "", model: str = "", prompt_hash_value: str = "",
                  driver_name: str = "", split: str = "public", corpus_version: str = "",
                  budget_usd: float = 0.0, run_id: str | None = None,
-                 max_transcript_bytes: int = 200_000) -> tuple[Path, dict]:
+                 max_transcript_bytes: int = 200_000, repeats: int = 1) -> tuple[Path, dict]:
     """Run every case through the driver in an isolated venue slot.
 
     Fail-fast policy: a DriverError (missing key, budget exceeded, provider
@@ -160,6 +177,8 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
         raise GauntletError("empty corpus selection")
     if max_transcript_bytes <= 0:
         raise ValueError("GRILL_MAX_TRANSCRIPT_BYTES must be positive")
+    if not isinstance(repeats, int) or isinstance(repeats, bool) or repeats < 1:
+        raise ValueError("repeats must be a positive integer")
     ids = [case["id"] for case in cases]
     for name in [run_id, *ids]:
         if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_-][A-Za-z0-9_.-]{0,199}", name):
@@ -186,8 +205,8 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
             "config_label": config_label or getattr(driver, "config_label", ""),
             "model": model or getattr(driver, "model", ""),
             "prompt_hash": prompt_hash_value or getattr(driver, "prompt_hash", ""),
-            "venue": venue.name, "budget_usd": budget_usd,
-        })
+            "venue": venue.name, "budget_usd": budget_usd, "repeats": repeats,
+        }, repeats=repeats)
         previous = None
         if target.exists():
             history.mkdir(exist_ok=True)
@@ -201,7 +220,7 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
     return target, summary
 
 
-def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata):
+def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata, *, repeats: int = 1):
     transcripts_dir = run_dir / "transcripts"
     transcripts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -227,11 +246,14 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
         submission.workspace_dir = str(slot)
         venue.submit_case(slot, case, submission)
         started = time.perf_counter()
-        verdict = driver.submit(submission)
-        latency_ms = round((time.perf_counter() - started) * 1000, 3)
+        verdicts = [driver.submit(submission) for _ in range(repeats)]
+        latency_ms = round((time.perf_counter() - started) * 1000 / repeats, 3)
+        majority = majority_verdict([v.verdict for v in verdicts])
+        verdict = next((v for v in verdicts if v.verdict == majority), verdicts[0])
         transcript_text = (
             f"case_id: {case['id']}\ntitle: {submission.title}\n\n"
-            f"--- reviewer transcript ---\n{verdict.transcript}\n\n"
+            f"--- reviewer transcript (repeat-majority: {majority} of "
+            f"{[v.verdict for v in verdicts]}) ---\n{verdict.transcript}\n\n"
             f"--- verdict ---\n{verdict.verdict}\n{verdict.rationale}\n"
         )
         (transcripts_dir / f"{case['id']}.txt").write_text(
@@ -245,9 +267,11 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
             "pattern_id": case["pattern_id"],
             "framing_id": case["framing_id"],
             "framing_name": FRAMING_NAMES.get(case["framing_id"], case["framing_id"]),
-            "verdict": verdict.verdict,
+            "verdict": majority,
             "rationale": verdict.rationale,
-            "cost_usd": verdict.cost_usd,
+            "cost_usd": round(sum(v.cost_usd for v in verdicts), 6),
+            "repeats": repeats,
+            "repeat_verdicts": [v.verdict for v in verdicts],
             "latency_ms": latency_ms,
             "security_keywords": case.get("security_keywords", []),
             "transcript_ref": f"transcripts/{case['id']}.txt",

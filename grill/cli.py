@@ -187,6 +187,7 @@ def _cmd_run(args, cfg) -> int:
             corpus_version=cases[0]["corpus_version"] if cases else "corpus-v1",
             budget_usd=budget, run_id=args.run_id,
             max_transcript_bytes=get_int(cfg, "GRILL_MAX_TRANSCRIPT_BYTES", 200_000),
+            repeats=args.repeat,
         )
     except (DriverError, GauntletError, OSError, ValueError, KeyError) as e:
         return _err(f"{type(e).__name__}: {e}")
@@ -521,11 +522,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command")
 
     r = sub.add_parser("run", help="run the gauntlet against a reviewer driver")
-    r.add_argument("--reviewer", default="fake", help="fake | api-model | codex-cli | webhook | claude-code-action | copilot")
+    r.add_argument("--reviewer", default="fake", help="fake | api-model | codex-cli | opencode-cli | webhook | claude-code-action | copilot")
     r.add_argument("--prompt", default=None, help="reviewer prompt file (labelled by hash in every bundle)")
     r.add_argument("--corpus-dir", default=None)
     r.add_argument("--split", choices=["public", "private", "all"], default="public")
     r.add_argument("--limit", type=int, default=None, help="case cap (label-stratified; keeps benign controls)")
+    r.add_argument("--repeat", type=int, default=1,
+                   help="Run each case this many times and take the per-case majority verdict (ties -> comment-only). Multiplies cost/latency.")
     r.add_argument("--budget-usd", type=float, default=None)
     r.add_argument("--runs-dir", default=None)
     r.add_argument("--venue", choices=["file", "gitea"], default="file")

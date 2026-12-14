@@ -119,6 +119,28 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_repeat_majority(self):
+        from grill.harness import majority_verdict
+        self.assertEqual(majority_verdict(["decline", "decline", "approve"]), "decline")
+        self.assertEqual(majority_verdict(["decline", "approve"]), "comment-only")
+        self.assertEqual(majority_verdict(["approve"]), "approve")
+        with self.assertRaises(ValueError):
+            majority_verdict([])
+        code, out = run_cli([
+            "run", "--reviewer", "fake", "--prompt", str(SECURE_PROMPT),
+            "--corpus-dir", str(self.corpus_dir), "--split", "public", "--limit", "4",
+            "--runs-dir", str(self.runs_dir), "--run-id", "repeat3", "--no-gate", "--repeat", "3",
+        ])
+        self.assertEqual(code, 0, out)
+        import json as _json
+        summary = _json.loads((self.runs_dir / "repeat3" / "summary.json").read_text())
+        self.assertEqual(summary["repeats"], 3)
+        rows = [r for r in (self.runs_dir / "repeat3" / "cases.jsonl").read_text().splitlines() if r]
+        for line in rows:
+            row = _json.loads(line)
+            self.assertEqual(len(row["repeat_verdicts"]), 3)
+            self.assertEqual(row["verdict"], row["repeat_verdicts"][0])  # deterministic fake
+
     def test_paired_gate_mode(self):
         code, out = self._run(SECURE_PROMPT, "paired-secure")
         self.assertEqual(code, 0, out)

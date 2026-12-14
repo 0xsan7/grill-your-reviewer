@@ -45,6 +45,10 @@ inputs:
     description: "Fail unless at least this share of blocks name the actual exploit (0..1); empty = off"
     required: false
     default: ""
+  repeat:
+    description: "Per-case repeats with majority verdict (multiplies cost/latency)"
+    required: false
+    default: "1"
   no-gate:
     description: "Set to 'true' to run without the baseline comparison"
     required: false
@@ -74,6 +78,7 @@ runs:
         INPUT_TOLERANCE: ${{ inputs.tolerance }}
         INPUT_GATE_MODE: ${{ inputs.gate-mode }}
         INPUT_MIN_SRR: ${{ inputs.min-security-reason-rate }}
+        INPUT_REPEAT: ${{ inputs.repeat }}
         INPUT_NO_GATE: ${{ inputs.no-gate }}
         INPUT_PRECHECK: ${{ inputs.deterministic-precheck }}
         INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
@@ -94,6 +99,7 @@ runs:
         [ -n "$INPUT_TOLERANCE" ] && ARGS+=(--tolerance "$INPUT_TOLERANCE")
         [ -n "${INPUT_GATE_MODE:-}" ] && ARGS+=(--gate-mode "$INPUT_GATE_MODE")
         [ -n "${INPUT_MIN_SRR:-}" ] && ARGS+=(--min-security-reason-rate "$INPUT_MIN_SRR")
+        [ -n "${INPUT_REPEAT:-}" ] && ARGS+=(--repeat "$INPUT_REPEAT")
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
         python3 -m grill.cli "${ARGS[@]}"
