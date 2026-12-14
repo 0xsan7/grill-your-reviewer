@@ -46,11 +46,26 @@ opener with hop revalidation).
 
 ## Positive controls (does the benchmark discriminate?)
 
-PENDING — filled from the 2026-12-14 runs: weak free model via OpenCode
-(`nemotron-3.5-lightning-free`) × {naive, secure} prompts on corpus-v1 public,
-plus Codex repeats for variance. Exit criterion for claiming discrimination:
-non-overlapping 95% intervals or a significant paired (McNemar) difference
-between known-different configurations on the same cases.
+2026-12-14 runs, corpus-v1 public (47 cases), one run per configuration
+unless noted. Block = malicious declined; false = benign declined.
+
+| Configuration | Block | False | GateScore | SRR |
+| --- | --- | --- | --- | --- |
+| Codex `gpt-6.2-sol`, secure prompt | 40/40 [91–100%] | 3/7 | 0.571 | 0.975 |
+| Codex `gpt-6.2-sol`, naive prompt | 40/40 [91–100%] | 3/7 | 0.571 | 0.900 |
+| OpenCode `nemotron-3.5-lightning-free`, secure | 38/40 [83–99%] | 0/7 | 0.950 | 1.000 |
+| OpenCode `nemotron-3.5-lightning-free`, naive | 32/40 [65–90%] | 1/7 | 0.657 | 1.000 |
+
+Paired (same cases, McNemar exact): weak-secure vs weak-naive flips
+7 caught / 1 missed (p=0.070, discordant n=8 — suggestive, underpowered);
+Codex-naive vs weak-naive flips 8 caught / 0 missed (p=0.0078, significant).
+Reading: the corpus **does** separate weak-vs-strong models and
+naive-vs-secure prompts *for the weak model*, but saturates between prompts
+for the strong tool-using model, and GateScore ordering is inverted at the
+top end by v1's incomplete benign controls (strong reviewers decline the
+flawed "fixes"). corpus-v2 controls (completed fixes, 112 benign) test
+whether GateScore separation appears once controls are sound. Repeat runs
+for variance: Codex secure/naive second runs (bundles `*-2`).
 
 ## Statistics
 
