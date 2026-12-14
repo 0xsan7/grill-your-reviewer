@@ -34,7 +34,7 @@ def data_mode_for(summary: dict) -> dict:
     corpus = str(summary.get("corpus_version") or "")
     source = str(summary.get("data_source") or "")
     simulated = driver in ("fake", "fake-reviewer", "test-double") or label.startswith("test-double")
-    real = driver in ("api-model", "webhook", "codex-cli", "codex") or label.startswith(("model+prompt:", "cli-agent:"))
+    real = driver in ("api-model", "webhook", "codex-cli", "codex", "opencode-cli", "opencode") or label.startswith(("model+prompt:", "cli-agent:"))
     if source.startswith("live"):
         data = "live"
     elif corpus.lower().startswith("sevra") or "historical" in corpus.lower() or source.startswith("SEVRA"):

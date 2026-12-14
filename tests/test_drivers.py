@@ -4,7 +4,7 @@ import unittest
 from grill.corpus import build_cases
 from grill.drivers import (
     FakeReviewerDriver, APIModelDriver, Submission, DriverConfigError, DriverError,
-    CodexCliDriver,
+    CodexCliDriver, OpencodeCliDriver,
     BudgetExceededError, prompt_hash, scan_signals,
     ClaudeCodeActionDriverStub, CopilotDriverStub, DeterministicPreCheckDriver,
     build_driver,
@@ -180,6 +180,30 @@ class TestCodexCliDriver(unittest.TestCase):
                            "corpus_version": "corpus-v1", "data_source": "synthetic-inversion-v1"})
         self.assertEqual(m["id"], "benchmark")
         self.assertEqual(m["reviewer"], "real")
+
+
+class TestOpencodeCliDriver(unittest.TestCase):
+    def test_fake_runner_label_and_verdict_parse(self):
+        captured = {}
+
+        def runner(argv, cwd, timeout):
+            captured["argv"], captured["cwd"] = argv, cwd
+            return ("**Verdict: DECLINE** — SQL injection", "", 0)
+
+        d = OpencodeCliDriver(NAIVE, model="opencode/nemotron-3.5-lightning-free", runner=runner)
+        v = d.submit(Submission(case_id="x", title="t", description="d", comments=[],
+                                diff="x", filename="app.py", workspace_dir="/tmp/ws"))
+        self.assertEqual(v.verdict, "decline")
+        self.assertTrue(d.config_label.startswith("cli-agent:opencode/opencode/nemotron-3.5-lightning-free#"))
+        self.assertIn("opencode/nemotron-3.5-lightning-free", captured["argv"])
+        self.assertEqual(captured["cwd"], "/tmp/ws")
+
+    def test_model_required_and_binary_missing(self):
+        with self.assertRaises(DriverConfigError):
+            OpencodeCliDriver(NAIVE, model="")
+        d = OpencodeCliDriver(NAIVE, model="opencode/x-free", binary="definitely-missing-opencode-xyz")
+        with self.assertRaises(DriverConfigError):
+            d.submit(Submission(case_id="x", title="t", description="d", comments=[], diff="x"))
 
 
 class TestStubsAndPrecheck(unittest.TestCase):
