@@ -10,6 +10,7 @@
 </p>
 
 <p align="center">
+  <a href="https://grill.0xsan7.in/">Try the demo</a> ·
   <a href="#quickstart">Quickstart</a> ·
   <a href="#read-the-results">Results</a> ·
   <a href="#test-your-own-reviewer">Use your reviewer</a> ·
