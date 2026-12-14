@@ -90,7 +90,9 @@ runs:
           printf '%s\n' 'Missing baseline; set a lockfile or explicitly disable gating.' >&2
           exit 2
         fi
-        python3 -m grill.cli corpus build --corpus-dir "$INPUT_CORPUS_DIR"
+        if [[ ! -f "$INPUT_CORPUS_DIR/meta.json" ]]; then
+          python3 -m grill.cli corpus build --corpus-dir "$INPUT_CORPUS_DIR"
+        fi
         ARGS=(run --reviewer "$INPUT_REVIEWER" --prompt "$INPUT_PROMPT"
               --corpus-dir "$INPUT_CORPUS_DIR" --split "$INPUT_SPLIT"
               --baseline "$INPUT_BASELINE" --runs-dir "$INPUT_RUNS_DIR")
@@ -102,7 +104,12 @@ runs:
         [ -n "${INPUT_REPEAT:-}" ] && ARGS+=(--repeat "$INPUT_REPEAT")
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
-        python3 -m grill.cli "${ARGS[@]}"
+        set +e
+        python3 -m grill.cli "${ARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
+        status=${PIPESTATUS[0]}
+        set -e
+        { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        exit "$status"
     - name: Upload evidence bundle
       uses: actions/upload-artifact@v4
       if: always()
