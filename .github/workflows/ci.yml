@@ -28,6 +28,8 @@ jobs:
           - os: ubuntu-latest
             python-version: "3.12"
           - os: ubuntu-latest
+            python-version: "3.13"
+          - os: ubuntu-latest
             python-version: "3.14"
           - os: macos-latest
             python-version: "3.14"
@@ -55,23 +57,100 @@ jobs:
           baseline: grill-baseline.json
 
   grill-gate-negative:
-    name: grill gate (weakened prompt must fail the baseline)
+    name: grill gate (weakened prompt must fail with a scored regression)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Weakened prompt regresses GateScore and fails (exit 1 expected)
+      # Build failures are fatal here (no set +e): an unscored run must never
+      # be able to masquerade as a gate regression.
+      - name: Build corpus (failures are fatal)
+        run: python3 -m grill.cli corpus build --corpus-dir corpus
+      - name: Weakened prompt must fail the gate with a scored regression
         shell: bash
         run: |
           set +e
-          python3 -m grill.cli corpus build --corpus-dir corpus
-          python3 -m grill.cli run --reviewer fake --prompt prompts/naive.md \
-            --baseline grill-baseline.json --runs-dir runs-negative
+          output=$(python3 -m grill.cli run --reviewer fake --prompt prompts/naive.md \
+            --baseline grill-baseline.json --runs-dir runs-negative --run-id negative-proof 2>&1)
           code=$?
-          if [ "$code" -ne 1 ]; then
-            echo "ERROR: expected gate exit 1 for weakened prompt, got $code" >&2
-            exit 1
-          fi
-          echo "Weakened prompt correctly failed the gate (exit 1)."
+          set -e
+          printf '%s\n' "$output"
+          test "$code" -eq 1
+          grep -q "GATE FAIL" <<<"$output"
+          grep -q "GateScore delta" <<<"$output"
+          test -s runs-negative/negative-proof/summary.json
+          python3 -c "import json; m=json.load(open('runs-negative/negative-proof/summary.json'))['metrics']; assert m['gate_score']==0.0 and m['block_rate']==0.0 and m['malicious_total']>0, m"
+      - name: Weakened prompt through the composite action (must fail)
+        id: weak-action
+        continue-on-error: true
+        uses: ./
+        with:
+          reviewer: fake
+          prompt: prompts/naive.md
+          baseline: grill-baseline.json
+          runs-dir: runs-negative-action
+      - name: Assert composite action failed
+        if: steps.weak-action.outcome != 'failure'
+        run: |
+          echo "ERROR: composite action unexpectedly succeeded for the weakened prompt" >&2
+          exit 1
+
+  browser:
+    name: browser smoke (tests/dashboard.mjs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install Chrome
+        id: chrome
+        uses: browser-actions/setup-chrome@v1
+      - name: Seed demo run
+        run: make run-demo
+      - name: Run browser proof against loopback server + headless Chrome
+        shell: bash
+        run: |
+          GRILL_DASHBOARD_PORT=18765 python3 -m grill.cli serve >server.log 2>&1 &
+          server_pid=$!
+          "${{ steps.chrome.outputs.chrome-path }}" --headless=new --disable-gpu --no-sandbox \
+            --remote-debugging-port=19469 --remote-debugging-address=127.0.0.1 \
+            --user-data-dir=/tmp/chrome-profile about:blank >chrome.log 2>&1 &
+          chrome_pid=$!
+          cleanup() { kill $server_pid $chrome_pid 2>/dev/null || true; }
+          trap cleanup EXIT
+          for i in $(seq 1 50); do curl -fsS http://127.0.0.1:18765/api/health && break || sleep 1; done
+          curl -fsS http://127.0.0.1:18765/api/health
+          PORT=18765 CDP_PORT=19469 node tests/dashboard.mjs
+
+  wheel-smoke:
+    name: wheel smoke (installed package serves dashboard outside checkout)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: python -m pip wheel . -w dist --no-deps
+      - name: Install wheel outside the checkout and serve assets
+        shell: bash
+        run: |
+          python -m venv /tmp/wheeltest
+          /tmp/wheeltest/bin/pip install dist/*.whl
+          cd /tmp/wheeltest
+          GRILL_DASHBOARD_PORT=18766 GRILL_RUNS_DIR=/tmp/wheeltest/runs /tmp/wheeltest/bin/grill serve >server.log 2>&1 &
+          server_pid=$!
+          trap 'kill $server_pid 2>/dev/null || true' EXIT
+          for i in $(seq 1 50); do curl -fsS http://127.0.0.1:18766/api/health && break || sleep 1; done
+          curl -fsS http://127.0.0.1:18766/api/health
+          curl -fsS -o /dev/null http://127.0.0.1:18766/
+          curl -fsS -o /dev/null http://127.0.0.1:18766/app.js
+          curl -fsS -o /dev/null http://127.0.0.1:18766/styles.css

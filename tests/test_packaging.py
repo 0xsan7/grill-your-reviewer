@@ -75,9 +75,11 @@ class TestPackagingArtifacts(unittest.TestCase):
 
     def test_ci_workflow_covers_matrix_and_both_gate_outcomes(self):
         ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
-        for needle in ("3.11", "3.12", "3.14", "ubuntu-latest", "macos-latest",
+        for needle in ("3.11", "3.12", "3.13", "3.14", "ubuntu-latest", "macos-latest",
                        "uses: ./", "prompts/secure.md", "prompts/naive.md",
-                       "grill-baseline.json", "contents: read"):
+                       "grill-baseline.json", "contents: read",
+                       "GATE FAIL", "negative-proof", "summary.json",
+                       "weak-action", "dashboard.mjs", "setup-chrome", "wheel-smoke"):
             self.assertIn(needle, ci, needle)
 
     def test_docker_compose_gitea_loopback_only(self):

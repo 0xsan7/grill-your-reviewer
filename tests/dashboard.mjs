@@ -2,6 +2,7 @@
 // tab and --remote-debugging-port=19354. Start make serve after make run-demo.
 // Node 22+; CDP_PORT and PORT override loopback ports. Run outside the tree.
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 const tabs=await (await fetch('http://127.0.0.1:'+(process.env.CDP_PORT||19354)+'/json/list')).json();
 const ws=new WebSocket(tabs.find(t=>t.type==='page' && (t.url==='about:blank'||t.url.startsWith('http://127.0.0.1:'))).webSocketDebuggerUrl), pending=new Map(), errors=[];
@@ -77,7 +78,21 @@ for(const [i,n] of [0,18,40].entries()){
   await js(`document.querySelectorAll('.chartRow button')[${i}].focus()`);
   await check(`document.querySelectorAll('#lights .caught').length===${n}`);
 }
-await snap('lights');await click('#home a[href="#start"]');await snap('start');
+await snap('lights');
+// Hover must preview only: it must not move the committed (aria-pressed)
+// selection away from a keyboard/focus choice.
+await js(`document.querySelectorAll('.chartRow button')[0].focus()`);
+await check(`document.querySelectorAll('#lights .caught').length===0`);
+await js(`document.querySelector('.resultsStory').scrollIntoView()`);
+await sleep(200);
+const hoverPoint=await js(`(()=>{const b=document.querySelectorAll('.chartRow')[3].getBoundingClientRect();return {x:b.left+b.width-10,y:b.top+12}})()`);
+await send('Input.dispatchMouseEvent',{type:'mouseMoved',...hoverPoint});
+await sleep(250);
+assert.equal(await js(`document.querySelector('.chartRow button[aria-pressed=true]')===document.querySelectorAll('.chartRow button')[0]`),true,'hover overrode keyboard selection');
+await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:10,y:110});
+await sleep(250);
+await check(`document.querySelectorAll('#lights .caught').length===0`);
+await snap('start');await click('#home a[href="#start"]');await snap('start');
 await js(`Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copied=value}}})`);
 await click('#copy');
 assert.equal(await js('window.copied'),'make test\nmake run-demo\nmake serve');
@@ -99,9 +114,22 @@ await check(`document.querySelectorAll('.framing .bucket').length===8 && documen
 await check(`document.body.innerText.includes('test-double') && document.body.innerText.includes('False decline')`);
 await snap('after');
 await check(`document.querySelector('.meta time')`);
+// Unfiltered 47-case list: selecting the final case must keep it visible
+// inside the list viewport (auditor P2 repro).
+await js(`location.hash='view=overview&run=demo-secure'`);
+await sleep(450);
+await check(`document.querySelector('select[aria-label="Choose run"]')?.value==='demo-secure'`);
+await click('main .primary');
+await check(`document.querySelectorAll('.results a').length===47`);
+await click('.results a:last-child');
+await check(`(()=>{const l=document.querySelector('.results').getBoundingClientRect(),a=document.querySelector('.activeCase')?.getBoundingClientRect();return a&&a.top>=l.top&&a.bottom<=l.bottom})()`);
+await js(`location.hash='view=overview&run=demo-secure'`);
+await sleep(450);
 await click('.framing .bucket a');
 await check(`document.querySelectorAll('.results a').length>0 && document.querySelectorAll('.results a').length<47`);
 await click('.results a:last-child');
+// The selected case must be visible inside the list viewport (P2 regression).
+await check(`(()=>{const l=document.querySelector('.results').getBoundingClientRect(),a=document.querySelector('.activeCase')?.getBoundingClientRect();return a&&a.top>=l.top&&a.bottom<=l.bottom})()`);
 const link=await js('location.href');
 assert.match(link,/case=/);
 await send('Page.reload');await sleep(450);
@@ -119,6 +147,20 @@ for (const view of ['overview','cases','history','ranking']) {
   if(view==='overview')await snap('mobile');
 }
 await size(1360);
+// Run-replacement consistency (auditor P1 repro): republishing run=reuse with
+// a different prompt must never mix the old verdict/header with the new
+// transcript — without a manual refresh.
+const repoDir = fs.existsSync('prompts/secure.md') ? '.' : 'repo';
+function replaceRun(prompt){execFileSync('python3',['-m','grill.cli','run','--reviewer','fake','--prompt',`prompts/${prompt}.md`,'--no-gate','--run-id','reuse'],{cwd:repoDir});}
+replaceRun('secure');
+await js(`location.hash='view=overview&run=reuse'`);
+await check(`document.querySelector('.meta code')?.textContent.includes('c3854752')`);
+replaceRun('naive');
+await click('main .primary');
+await check(`document.querySelector('.transcript')?.textContent.includes('prompt_hash=')`);
+const reuseParts = await js(`[document.querySelector('.meta code').textContent,document.querySelector('article strong')?.textContent,document.querySelector('.transcript').textContent.split('prompt_hash=')[1].slice(0,12)]`);
+assert.ok(reuseParts[0].includes(reuseParts[2]),`header/transcript prompt mismatch: ${reuseParts}`);
+assert.match(reuseParts[1],/Missed/);
 const {identifier}=await send('Page.addScriptToEvaluateOnNewDocument',{source:`
 const original=window.fetch;
 window.fetch=async (...args)=>{
@@ -126,7 +168,7 @@ window.fetch=async (...args)=>{
   const body=await response.clone().json();
   const marker='<strong id="markup-probe">fixture</strong>';
   if(body.cases) for(const c of body.cases) c.title=c.description=c.rationale=c.diff=marker;
-  if(body.case) body.transcript=marker;
+  if(body.case) {body.case.title=body.case.description=body.case.rationale=body.case.diff=marker; body.transcript=marker;}
   return Response.json(body,{status:response.status});
 };`});
 await send('Page.navigate',{url:url+'#view=overview'});await sleep(250);
