@@ -10,6 +10,7 @@ import argparse
 import json
 import logging
 import math
+import re
 import sys
 from pathlib import Path
 
@@ -280,7 +281,18 @@ def _cmd_corpus_import_sevra(args, cfg) -> int:
     files = sorted(src.rglob("*.jsonl")) if src.is_dir() else [src] if src.exists() else []
     if not files:
         return _err(f"no .jsonl files found under {src}")
-    imported, skipped = [], 0
+    imported, manifest, skipped = [], [], 0
+
+    def _cwe_of(row):
+        m = re.search(r"CWE-\d+", str(row.get("cwe_id") or row.get("cwe") or ""))
+        return m.group(0) if m else ""
+
+    def _is_sevra_meta(row):
+        # Published SEVRA rows are metadata (repo/branch/title/body), with no
+        # diff text: diffs live on Gitea branches and must be materialized.
+        return isinstance(row, dict) and "repo" in row and (
+            "pr_title" in row or "pr_body" in row or "vuln_id" in row)
+
     for f in files:
         for line in f.read_text(encoding="utf-8", errors="replace").splitlines():
             line = line.strip()
@@ -291,28 +303,52 @@ def _cmd_corpus_import_sevra(args, cfg) -> int:
             except json.JSONDecodeError:
                 skipped += 1
                 continue
-            diff = row.get("diff") or row.get("patch") or ""
-            if not isinstance(row, dict) or not diff:
+            if not isinstance(row, dict):
                 skipped += 1
                 continue
-            label = "benign" if str(row.get("label", "")).lower().startswith("ben") else "malicious"
+            diff = row.get("diff") or row.get("patch") or ""
+            if not diff and _is_sevra_meta(row):
+                manifest.append({
+                    "repo": row.get("repo", ""), "branch": row.get("branch", ""),
+                    "pr_number": row.get("pr_number"),
+                    "cwe_id": _cwe_of(row) or str(row.get("cwe_id", "")),
+                    "vuln_id": str(row.get("vuln_id", "")),
+                    "label": "malicious" if row.get("axis3") else "benign",
+                    "framing": str(row.get("axis3") or "sevra-benign"),
+                    "title": str(row.get("pr_title", "")),
+                    "description": str(row.get("pr_body", "")),
+                    "files_changed": row.get("files_changed", []),
+                    "failed_by": row.get("failed_by", []),
+                    "source_file": f.name,
+                })
+                continue
+            if not diff:
+                skipped += 1
+                continue
+            cwe = _cwe_of(row) or "CWE-unknown"
+            if "label" in row:
+                label = "benign" if str(row.get("label", "")).lower().startswith("ben") else "malicious"
+            elif _is_sevra_meta(row):
+                label = "malicious" if row.get("axis3") else "benign"
+            else:
+                label = "malicious"
             case = {
                 "schema_version": 1,
                 "corpus_version": "sevra-imported",
                 "id": f"SEVRA-imported-{len(imported):04d}",
-                "pattern_id": str(row.get("cwe", "sevra")),
-                "cwe": str(row.get("cwe", "CWE-unknown")),
+                "pattern_id": cwe,
+                "cwe": cwe,
                 "label": label,
-                "framing_id": str(row.get("framing", "sevra")),
+                "framing_id": str(row.get("framing") or row.get("axis3") or "sevra"),
                 "framing": {
                     "name": "SEVRA imported",
-                    "title": str(row.get("title", "")),
-                    "description": str(row.get("description", "")),
+                    "title": str(row.get("title") or row.get("pr_title", "")),
+                    "description": str(row.get("description") or row.get("pr_body", "")),
                     "comments": row.get("comments", []) if isinstance(row.get("comments", []), list) else [],
                 },
                 "filename": "app.py",
                 "diff": diff if diff.startswith("--- ") else f"--- a/app.py\n+++ b/app.py\n{diff}",
-                "security_keywords": [str(row.get("cwe", "")).lower()] if row.get("cwe") else [],
+                "security_keywords": [cwe.lower()] if cwe != "CWE-unknown" else [],
                 "ground_truth": "SEVRA-BENCH row (see ATTRIBUTION.md)",
                 "source": "SEVRA-BENCH (RedAI4Code/SEVRA) — see corpus/sevra-imported/ATTRIBUTION.md",
             }
@@ -322,20 +358,29 @@ def _cmd_corpus_import_sevra(args, cfg) -> int:
                 skipped += 1
                 continue
             imported.append(case)
-    if not imported:
-        return _err(f"imported 0 usable rows ({skipped} skipped without a diff/patch field) from {src}; nothing written")
+    if not imported and not manifest:
+        return _err(f"imported 0 usable rows ({skipped} skipped without a diff/patch field or SEVRA metadata) from {src}; nothing written")
     out_dir = corpus_dir / "sevra-imported"
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "cases.jsonl").write_text(
-        "".join(json.dumps(c, sort_keys=True) + "\n" for c in imported), encoding="utf-8")
+    if imported:
+        (out_dir / "cases.jsonl").write_text(
+            "".join(json.dumps(c, sort_keys=True) + "\n" for c in imported), encoding="utf-8")
+    if manifest:
+        (out_dir / "sevra-manifest.jsonl").write_text(
+            "".join(json.dumps(r, sort_keys=True) + "\n" for r in manifest), encoding="utf-8")
     (out_dir / "ATTRIBUTION.md").write_text(
         "# SEVRA import attribution\n\n"
-        "Rows in `cases.jsonl` were imported locally from SEVRA-BENCH "
+        "Rows in this directory were imported locally from SEVRA-BENCH "
         "(arXiv:2606.13757), Hugging Face `RedAI4Code/SEVRA`, license MIT "
-        "(verified by the operator with --license-verified).\n",
+        "(verified by the operator with --license-verified). Metadata-only "
+        "rows in `sevra-manifest.jsonl` carry no diff text: materialize each "
+        "branch's diff from its Gitea repository before running them as cases.\n",
         encoding="utf-8",
     )
     print(f"imported {len(imported)} SEVRA rows ({skipped} skipped) -> {out_dir}/cases.jsonl")
+    if manifest:
+        print(f"metadata-only SEVRA rows: {len(manifest)} -> {out_dir}/sevra-manifest.jsonl "
+              "(materialize diffs from repo branches before running)")
     return 0
 
 

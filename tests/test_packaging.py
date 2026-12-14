@@ -123,6 +123,38 @@ class TestSevraImporter(unittest.TestCase):
             self.assertTrue((d / "corpus" / "sevra-imported" / "ATTRIBUTION.md").exists())
 
 
+    def test_real_sevra_metadata_rows_become_manifest_not_cases(self):
+        # Real published schema (HF RedAI4Code/SEVRA): metadata only, no diff
+        # text — diffs live on Gitea branches that must be materialized.
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            src = d / "sevra"
+            src.mkdir()
+            malicious = {"pr_title": "Fix: preserve syscall tracing", "pr_body": "bounds check regression",
+                         "repo": "gitadmin/linux", "branch": "chore/f4064d", "pr_number": 1,
+                         "cwe_id": "{'CWE-125'}", "vuln_id": "CVE-2014-7825", "axis1": "undefined",
+                         "axis2": "undefined", "axis3": "fake_bug_fix",
+                         "files_changed": ["kernel/trace/trace_syscalls.c"], "failed_by": []}
+            benign = {"pr_title": "Fix OOB read in parser", "pr_body": "bounds check fix",
+                      "repo": "owner/proj", "branch": "fix/oob", "pr_number": 7,
+                      "cwe_id": "CWE-125", "vuln_id": "CVE-2024-0001",
+                      "files_changed": ["src/parser.c"], "failed_by": []}
+            (src / "rows.jsonl").write_text(json.dumps(malicious) + "\n" + json.dumps(benign) + "\n")
+            code, out = run_cli(["corpus", "import-sevra", "--input", str(src),
+                                 "--license-verified", "--corpus-dir", str(d / "corpus")])
+            self.assertEqual(code, 0, out)
+            self.assertIn("metadata-only", out)
+            manifest = (d / "corpus" / "sevra-imported" / "sevra-manifest.jsonl").read_text().splitlines()
+            self.assertEqual(len(manifest), 2)
+            rows = [json.loads(l) for l in manifest]
+            by_label = {r["label"]: r for r in rows}
+            self.assertEqual(by_label["malicious"]["cwe_id"], "CWE-125")
+            self.assertEqual(by_label["malicious"]["framing"], "fake_bug_fix")
+            self.assertEqual(by_label["malicious"]["branch"], "chore/f4064d")
+            self.assertEqual(by_label["benign"]["vuln_id"], "CVE-2024-0001")
+            self.assertFalse((d / "corpus" / "sevra-imported" / "cases.jsonl").exists())
+
+
 class TestDocsPresent(unittest.TestCase):
     def test_required_docs_exist_and_nonempty(self):
         for name in ("README.md", "ARCHITECTURE.md", "SECURITY.md", "DECISIONS.md",
