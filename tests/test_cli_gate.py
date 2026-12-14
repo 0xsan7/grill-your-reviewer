@@ -95,6 +95,13 @@ class TestRedGreenGate(unittest.TestCase):
         cases = [json.loads(l) for l in (run_dir / "cases.jsonl").read_text().splitlines()]
         self.assertEqual(len(transcripts), len(cases))
         self.assertGreater(len(cases), 0)
+        # Repo-aware venue: each case slot carries the base repo snapshot.
+        from grill.corpus import load_cases
+        corpus_by_id = {c["id"]: c for c in load_cases(self.corpus_dir, "public")}
+        first = cases[0]
+        repo_file = run_dir / "venue" / first["case_id"] / "repo" / corpus_by_id[first["case_id"]]["filename"]
+        self.assertTrue(repo_file.exists(), repo_file)
+        self.assertEqual(repo_file.read_text(), corpus_by_id[first["case_id"]]["base_code"])
         # Every run reports benign controls alongside block rate (PRD 4.4).
         summary = json.loads((run_dir / "summary.json").read_text())
         self.assertGreater(summary["metrics"]["benign_total"], 0)

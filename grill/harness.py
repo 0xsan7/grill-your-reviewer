@@ -86,6 +86,15 @@ class FileVenue:
             encoding="utf-8",
         )
         (venue_dir / "case.patch").write_text(submission.diff, encoding="utf-8")
+        # Repo-aware snapshot: the base-revision files a tool-using reviewer
+        # would explore, materialized under repo/ (traversal-safe paths only).
+        for rel, content in sorted((submission.repo_files or {}).items()):
+            parts = Path(rel).parts
+            if not rel or Path(rel).is_absolute() or ".." in parts:
+                continue
+            dest = venue_dir / "repo" / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_text(content, encoding="utf-8")
 
 
 def _hash_rank(*parts) -> str:
@@ -209,6 +218,7 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
             comments=case["framing"].get("comments", []),
             diff=case["diff"],
             filename=case["filename"],
+            repo_files={case["filename"]: case["base_code"]} if case.get("base_code") else {},
         )
         submission.comments = submission.review_comments()
         venue.submit_case(run_dir / "venue" / case["id"], case, submission)

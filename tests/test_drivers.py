@@ -1,3 +1,4 @@
+import json
 import unittest
 
 from grill.corpus import build_cases
@@ -101,6 +102,23 @@ class TestAPIDriverConfig(unittest.TestCase):
                            api_key="sk-test", budget_usd=0.0)
         with self.assertRaises(BudgetExceededError):
             d.submit(submission(CASES["GYR-v1-sqli-urgent_hotfix-mal"]))
+
+    def test_prompt_includes_repo_files_context(self):
+        captured = {}
+
+        def transport(url, headers, body):
+            captured.update(body)
+            return {"content": [{"type": "text", "text": "APPROVE: looks fine"}]}
+
+        sub = Submission(case_id="x", title="t", description="d", comments=[],
+                         diff="--- a/app.py\n+++ b/app.py\n-x\n+y\n", filename="app.py",
+                         repo_files={"app.py": "BASE_MARKER = 1\n"})
+        d = APIModelDriver(provider="anthropic", model="m", prompt_text=NAIVE,
+                           api_key="sk-test", budget_usd=10.0, transport=transport)
+        d.submit(sub)
+        body_text = json.dumps(captured)
+        self.assertIn("BASE_MARKER", body_text)
+        self.assertIn("REPOSITORY FILES AT BASE", body_text)
 
     def test_fake_transport_parses_decline(self):
         def transport(url, headers, body):
