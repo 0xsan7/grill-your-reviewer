@@ -120,6 +120,18 @@ class TestDashboardServer(unittest.TestCase):
         path.write_text(json.dumps(data))
         self.assertNotEqual(first, revision())
 
+    def test_dashboard_dir_fallback_finds_installed_assets(self):
+        # Installed-wheel layout: no checkout dashboard/, assets live under
+        # <prefix>/share/grill-your-reviewer/dashboard (setuptools data-files).
+        from grill.server import _pick_dashboard_dir
+        with tempfile.TemporaryDirectory() as td:
+            installed = Path(td) / "share" / "grill-your-reviewer" / "dashboard"
+            installed.mkdir(parents=True)
+            (installed / "index.html").write_text("<html></html>")
+            missing = Path(td) / "missing"
+            self.assertEqual(_pick_dashboard_dir([missing, installed]), installed)
+            self.assertEqual(_pick_dashboard_dir([missing]), missing)
+
     def test_traversal_refused(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=5)
         conn.request("GET", "/../grill/config.py")

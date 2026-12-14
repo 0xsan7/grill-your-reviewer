@@ -19,3 +19,17 @@ grill = "grill.cli:main"
 
 [tool.setuptools]
 packages = ["grill"]
+
+# Dashboard assets live outside the importable package in the checkout, so
+# ship them as data files; grill.server falls back to
+# <prefix>/share/grill-your-reviewer/dashboard when no checkout is present.
+[tool.setuptools.data-files]
+"share/grill-your-reviewer/dashboard" = [
+  "dashboard/index.html",
+  "dashboard/app.js",
+  "dashboard/styles.css",
+  "dashboard/camp.css",
+  "dashboard/icon.svg",
+  "dashboard/valley.png",
+  "dashboard/cook.png",
+]

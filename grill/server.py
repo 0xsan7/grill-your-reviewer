@@ -12,6 +12,7 @@ import hmac
 import json
 import logging
 import mimetypes
+import sys
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -268,6 +269,30 @@ def _make_handler(state: _State):
     return Handler
 
 
+def _pick_dashboard_dir(candidates):
+    """First candidate containing index.html; fall back to the first candidate."""
+    for candidate in candidates:
+        if (candidate / "index.html").is_file():
+            return candidate
+    return candidates[0]
+
+
+def _default_dashboard_dir() -> Path:
+    here = Path(__file__).resolve().parent
+    candidates = [
+        here.parent / "dashboard",  # checkout layout: <repo>/dashboard
+        here / "dashboard",  # possible in-package layout
+        Path(sys.prefix) / "share" / "grill-your-reviewer" / "dashboard",  # wheel data-files
+    ]
+    try:
+        from importlib.resources import files as _pkg_files
+
+        candidates.append(Path(str(_pkg_files("grill") / "dashboard")))
+    except Exception:
+        pass
+    return _pick_dashboard_dir(candidates)
+
+
 def make_server(cfg=None, host=None, port=None, runs_dir=None, baseline_file=None, dashboard_dir=None):
     cfg = dict(cfg) if cfg is not None else load_config(environ={})
     host = host or cfg.get("GRILL_DASHBOARD_HOST") or "127.0.0.1"
@@ -278,7 +303,7 @@ def make_server(cfg=None, host=None, port=None, runs_dir=None, baseline_file=Non
     runs_dir = runs_dir or cfg.get("GRILL_RUNS_DIR") or "runs"
     baseline_file = baseline_file or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json"
     if dashboard_dir is None:
-        dashboard_dir = Path(__file__).resolve().parent.parent / "dashboard"
+        dashboard_dir = _default_dashboard_dir()
     state = _State(cfg, runs_dir, baseline_file, dashboard_dir)
     server = ThreadingHTTPServer((host, port), _make_handler(state))
     server.daemon_threads = True
