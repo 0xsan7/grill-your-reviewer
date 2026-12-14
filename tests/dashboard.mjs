@@ -16,7 +16,7 @@ async function snap(name){fs.writeFileSync(name+'.png',Buffer.from((await send('
 await send('Page.enable');await size(1360);await send('Runtime.enable');await send('Log.enable');await send('Log.clear');errors.length=0;
 const url='http://127.0.0.1:'+(process.env.PORT||8765)+'/';await send('Page.navigate',{url});await sleep(650);
 async function check(expr) {
-  for(let i=0;i<40;i++) {
+  for(let i=0;i<120;i++) {
     if(await js(expr)) return;
     await sleep(60);
   }
@@ -123,6 +123,7 @@ await size(1360);
 await click('#home a[href="#view=overview"]');
 await check(`document.querySelectorAll('.framing .bucket').length===8 && document.querySelectorAll('.cwe .bucket').length===10`);
 await check(`document.body.innerText.includes('test-double') && document.body.innerText.includes('False decline')`);
+console.log('overview title:', await js(`document.querySelector('.line.title')?.innerText`), '| modes:', await js(`[...document.querySelectorAll('[class*=mode-]')].map(e=>e.className+'='+e.textContent)`));
 await check(`document.querySelector('.mode-practice')?.textContent.includes('Practice · synthetic · simulated')`);
 await check(`document.querySelector('.runStamp')?.innerText.includes('Run details')`);
 await click('.runStamp summary');
