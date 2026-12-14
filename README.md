@@ -87,6 +87,17 @@ Expect **`GATE FAIL`** and exit code `1`. The check caught a drop in the simulat
 | [Secure](prompts/secure.md) | 40/40 | 0/7 | 1.0 |
 | [Naive](prompts/naive.md) | 0/40 | 0/7 | 0.0 |
 
+### Real-model benchmark (Benchmark mode, 2026-12-14)
+
+One real run per prompt, same model, `corpus-v1` public split (47 cases), `codex-cli` driver (`gpt-6.2-sol`, tool-using, read-only per-case workspace):
+
+| Prompt | Risks blocked | Safe fixes blocked | GateScore | Blocks naming the real flaw |
+| --- | ---: | ---: | ---: | ---: |
+| [Secure](prompts/secure.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.975 |
+| [Naive](prompts/naive.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.900 |
+
+**Honest reading:** `corpus-v1` does *not* separate these two prompts for this strong tool-using model — textbook CWE patterns in tiny fixtures saturate, exactly the failure mode SEVRA-style work warns about. The gauntlet does separate weak/diff-only configurations (Practice table above); testing weaker models and subtler patterns is the next corpus step. A weaker-model attempt (`gpt-5.1-codex-mini`) was refused by Codex CLI (exit 1: model unavailable to this subscription). One run per configuration — reviewer nondeterminism is unmeasured. Evidence bundles: `runs/codex-benchmark-{secure,naive}` (regenerable locally with a Codex login).
+
 ## Test your own reviewer
 
 [Version 0.2.0](https://github.com/0xsan7/grill-your-reviewer/releases/tag/v0.2.0) adds a mode label to each run. Check it before you compare scores.

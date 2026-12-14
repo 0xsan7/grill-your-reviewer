@@ -578,7 +578,7 @@ class CodexCliDriver:
                 last = Path(argv[argv.index("-o") + 1]).read_text(encoding="utf-8")
             except OSError:
                 last = ""
-        return proc.stdout, last, proc.returncode
+        return proc.stdout + (f"\nSTDERR:\n{proc.stderr}" if proc.stderr else ""), last, proc.returncode
 
     def submit(self, submission: Submission) -> Verdict:
         workspace = submission.workspace_dir or "."
