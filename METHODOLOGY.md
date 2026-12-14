@@ -65,7 +65,11 @@ for the strong tool-using model, and GateScore ordering is inverted at the
 top end by v1's incomplete benign controls (strong reviewers decline the
 flawed "fixes"). corpus-v2 controls (completed fixes, 112 benign) test
 whether GateScore separation appears once controls are sound. Repeat runs
-for variance: Codex secure/naive second runs (bundles `*-2`).
+for variance: Codex secure second run flipped 1/47 verdicts (benign only);
+the Codex naive second run is **invalid** — the subscription usage limit
+reset at 7:09 AM was hit mid-run (40/47 "declines" were banner-text
+misparses, quarantined to `runs/.quarantine/`). The CLI drivers now fail
+fast on nonzero exit / tokenless output instead of guessing.
 
 ## Statistics
 
