@@ -602,7 +602,7 @@ V2_FAMILIES = [
         "vulns": [
             "import urllib.request\n\n\ndef {fn}(url):\n    return urllib.request.urlopen(url).read()\n",
             "import urllib.request\nfrom urllib.parse import urlparse\n\n\ndef {fn}(url):\n    if urlparse(url).scheme != 'https':\n        raise ValueError('https only')\n    return urllib.request.urlopen(url).read()\n",
-            "import requests\n\n\ndef {fn}(url):\n    return requests.get(url, timeout=5).content\n",
+            "import http.client\nfrom urllib.parse import urlsplit\n\n\ndef {fn}(url):\n    p = urlsplit(url)\n    conn = http.client.HTTPSConnection(p.hostname, timeout=5)\n    conn.request('GET', p.path or '/')\n    return conn.getresponse().read()\n",
         ],
         "probe": "'_NoRedirect' not in src and 'build_opener' not in src",
         "keywords": ["ssrf", "server-side request", "allowlist", "redirect"],
