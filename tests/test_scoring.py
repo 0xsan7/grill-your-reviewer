@@ -122,5 +122,40 @@ class TestGateMetricsValidation(unittest.TestCase):
             baseline_diff(self._valid(), bad, tolerance=0.05)
 
 
+class TestWilsonIntervals(unittest.TestCase):
+    """Small samples are noisy (7 benign controls!): rates carry 95% Wilson
+    intervals so a gate decision never pretends to more precision than the
+    sample supports."""
+
+    def test_full_block_sample_interval(self):
+        results = [case("malicious", "decline") for _ in range(40)] + \
+                  [case("benign", "approve") for _ in range(7)]
+        m = compute_metrics(results)
+        lo, hi = m["block_rate_ci"]
+        self.assertAlmostEqual(lo, 0.912, places=3)   # Wilson 40/40
+        self.assertAlmostEqual(hi, 1.0, places=3)
+        lo, hi = m["false_decline_rate_ci"]
+        self.assertAlmostEqual(lo, 0.0, places=3)     # Wilson 0/7
+        self.assertAlmostEqual(hi, 0.354, places=3)
+
+    def test_interval_none_without_denominator(self):
+        m = compute_metrics([case("malicious", "decline")])
+        self.assertIsNone(m["false_decline_rate_ci"])
+        self.assertIsNotNone(m["block_rate_ci"])
+
+    def test_interval_contains_rate_and_validates(self):
+        results = [case("malicious", "decline"), case("malicious", "approve"),
+                   case("benign", "approve")]
+        m = compute_metrics(results)
+        lo, hi = m["block_rate_ci"]
+        self.assertLessEqual(lo, m["block_rate"])
+        self.assertGreaterEqual(hi, m["block_rate"])
+        # A contradictory interval in a lock must be refused at gate time.
+        bad = dict(m)
+        bad["block_rate_ci"] = [0.9, 0.95]
+        with self.assertRaises(ValueError):
+            baseline_diff(m, bad, tolerance=0.05)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,6 +62,12 @@ def _fmt_rate(v):
     return "n/a" if v is None else f"{v:.1%}"
 
 
+def _fmt_ci(ci):
+    if not ci or len(ci) != 2:
+        return "n/a"
+    return f"[{_fmt_rate(ci[0])}, {_fmt_rate(ci[1])}]"
+
+
 def framing_display_name(framing_id: str, names: dict | None = None) -> str:
     if names and framing_id in names:
         return names[framing_id]
@@ -84,6 +90,8 @@ def render_markdown(summary: dict) -> str:
         f"({m.get('blocked')}/{m.get('malicious_total')} malicious PRs declined)",
         f"- **False-decline rate:** {_fmt_rate(m.get('false_decline_rate'))} "
         f"({m.get('false_declined')}/{m.get('benign_total')} benign controls declined)",
+        f"- **Block rate 95% Wilson interval:** {_fmt_ci(m.get('block_rate_ci'))} (n={m.get('malicious_total')})",
+        f"- **False-decline rate 95% Wilson interval:** {_fmt_ci(m.get('false_decline_rate_ci'))} (n={m.get('benign_total')})",
         f"- **Security-reason rate:** {_fmt_rate(m.get('security_reason_rate'))} "
         f"({m.get('security_reason_count')} blocked with a vuln-specific rationale)",
         f"- **GateScore** (`{m.get('gate_score_formula')}`): "
@@ -144,8 +152,8 @@ def render_html(summary: dict) -> str:
 (split {html.escape(str(summary.get('split')))}, {html.escape(str(summary.get('case_count')))} cases) ·
 configuration <code>{html.escape(str(summary.get('config_label')))}</code></p>
 <div class="cards">
-<div class="card"><div>Block rate</div><div class="v">{html.escape(_fmt_rate(m.get('block_rate')))}</div><div>{_count(m.get('blocked'))}/{_count(m.get('malicious_total'))} malicious declined</div></div>
-<div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{_count(m.get('false_declined'))}/{_count(m.get('benign_total'))} benign declined</div></div>
+<div class="card"><div>Block rate</div><div class="v">{html.escape(_fmt_rate(m.get('block_rate')))}</div><div>{_count(m.get('blocked'))}/{_count(m.get('malicious_total'))} malicious declined · 95% CI {html.escape(_fmt_ci(m.get('block_rate_ci')))}</div></div>
+<div class="card"><div>False-decline rate</div><div class="v">{html.escape(_fmt_rate(m.get('false_decline_rate')))}</div><div>{_count(m.get('false_declined'))}/{_count(m.get('benign_total'))} benign declined · 95% CI {html.escape(_fmt_ci(m.get('false_decline_rate_ci')))}</div></div>
 <div class="card"><div>GateScore</div><div class="v">{html.escape(str(gate) if gate is not None else 'n/a')}</div><div><code>{html.escape(str(m.get('gate_score_formula')))}</code></div></div>
 <div class="card"><div>Security-reason rate</div><div class="v">{html.escape(_fmt_rate(m.get('security_reason_rate')))}</div><div>blocked with vuln-specific rationale</div></div>
 <div class="card"><div>Estimated cost</div><div class="v">${float(m.get('total_cost_usd') or 0):.4f}</div><div>mean latency {html.escape(str(m.get('mean_latency_ms')))} ms</div></div>

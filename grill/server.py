@@ -47,7 +47,9 @@ def _lite(summary: dict) -> dict:
         "metrics": {
             "gate_score": m.get("gate_score"),
             "block_rate": m.get("block_rate"),
+            "block_rate_ci": m.get("block_rate_ci"),
             "false_decline_rate": m.get("false_decline_rate"),
+            "false_decline_rate_ci": m.get("false_decline_rate_ci"),
             "security_reason_rate": m.get("security_reason_rate"),
             "blocked": m.get("blocked"),
             "malicious_total": m.get("malicious_total"),

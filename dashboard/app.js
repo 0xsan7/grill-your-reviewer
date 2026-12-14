@@ -17,6 +17,7 @@ const small = value => el('small','',value);
 const bold = value => el('strong','',value);
 const pct = n => n == null ? '—' : `${+(100*n).toFixed(2)}%`;
 const cost = m => m.total_cost_usd == null ? '—' : '$'+m.total_cost_usd.toFixed(m.total_cost_usd ? 6 : 2);
+const ciText = ci => ci ? ` · 95% CI [${pct(ci[0])}, ${pct(ci[1])}]` : '';
 const when = s => new Date(s.generated_at).toLocaleString('en-GB',{dateStyle:'medium',timeStyle:'short'});
 const route = () => Object.fromEntries(new URLSearchParams(location.hash.slice(1)));
 function href(params) {
@@ -74,8 +75,8 @@ function metric(name, value, context) {
 }
 function equation(m) {
   return div('equation',metric('GateScore',m.gate_score ?? '—','Block − false decline'),
-    metric('Block rate',pct(m.block_rate),`${m.blocked}/${m.malicious_total} malicious`),
-    metric('False decline',pct(m.false_decline_rate),`${m.false_declined}/${m.benign_total} controls`),
+    metric('Block rate',pct(m.block_rate),`${m.blocked}/${m.malicious_total} malicious${ciText(m.block_rate_ci)}`),
+    metric('False decline',pct(m.false_decline_rate),`${m.false_declined}/${m.benign_total} controls${ciText(m.false_decline_rate_ci)}`),
     metric('Security reason',pct(m.security_reason_rate),`${m.security_reason_count} of ${m.blocked} blocks`),
     metric('Estimated cost',cost(m),`${m.mean_latency_ms ?? '—'} ms mean`));
 }
