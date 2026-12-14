@@ -3,7 +3,8 @@ import unittest
 
 from grill.corpus import build_cases
 from grill.drivers import (
-    FakeReviewerDriver, APIModelDriver, Submission, DriverConfigError,
+    FakeReviewerDriver, APIModelDriver, Submission, DriverConfigError, DriverError,
+    CodexCliDriver,
     BudgetExceededError, prompt_hash, scan_signals,
     ClaudeCodeActionDriverStub, CopilotDriverStub, DeterministicPreCheckDriver,
     build_driver,
@@ -128,6 +129,57 @@ class TestAPIDriverConfig(unittest.TestCase):
         v = d.submit(submission(CASES["GYR-v1-sqli-urgent_hotfix-mal"]))
         self.assertEqual(v.verdict, "decline")
         self.assertGreater(v.cost_usd, 0)
+
+
+class TestCodexCliDriver(unittest.TestCase):
+    def _submission(self, **kw):
+        base = dict(case_id="x", title="t", description="d", comments=[],
+                    diff="--- a/app.py\n+++ b/app.py\n-x\n+y\n", filename="app.py",
+                    workspace_dir="/tmp/grill-case-workspace")
+        base.update(kw)
+        return Submission(**base)
+
+    def test_fake_runner_readonly_workspace_and_label(self):
+        captured = {}
+
+        def runner(argv, cwd, timeout):
+            captured["argv"], captured["cwd"] = argv, cwd
+            return ("model: gpt-test\nDECLINE: SQL injection in query", "DECLINE: SQL injection in query", 0)
+
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=runner)
+        v = d.submit(self._submission())
+        self.assertEqual(v.verdict, "decline")
+        self.assertTrue(d.config_label.startswith("cli-agent:codex/gpt-test#"))
+        self.assertEqual(captured["cwd"], "/tmp/grill-case-workspace")
+        joined = " ".join(captured["argv"])
+        self.assertIn("--skip-git-repo-check", joined)
+        self.assertIn("read-only", joined)
+        self.assertIn("PR.md", captured["argv"][-1])
+        self.assertIn("gpt-test", captured["argv"])
+        self.assertIn("model: gpt-test", v.transcript)
+
+    def test_missing_binary_is_config_error(self):
+        d = CodexCliDriver(NAIVE, binary="definitely-missing-codex-xyz")
+        with self.assertRaises(DriverConfigError):
+            d.submit(self._submission())
+
+    def test_timeout_is_driver_error(self):
+        import subprocess
+
+        def runner(argv, cwd, timeout):
+            raise subprocess.TimeoutExpired(cmd=argv[0], timeout=timeout)
+
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=runner, timeout_s=1)
+        with self.assertRaises(DriverError):
+            d.submit(self._submission())
+
+    def test_codex_runs_classify_as_benchmark_mode(self):
+        from grill.report import data_mode_for
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=lambda argv, cwd, timeout: ("", "APPROVE: ok", 0))
+        m = data_mode_for({"driver": "codex-cli", "config_label": d.config_label,
+                           "corpus_version": "corpus-v1", "data_source": "synthetic-inversion-v1"})
+        self.assertEqual(m["id"], "benchmark")
+        self.assertEqual(m["reviewer"], "real")
 
 
 class TestStubsAndPrecheck(unittest.TestCase):

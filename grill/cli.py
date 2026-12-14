@@ -460,7 +460,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command")
 
     r = sub.add_parser("run", help="run the gauntlet against a reviewer driver")
-    r.add_argument("--reviewer", default="fake", help="fake | api-model | webhook | claude-code-action | copilot")
+    r.add_argument("--reviewer", default="fake", help="fake | api-model | codex-cli | webhook | claude-code-action | copilot")
     r.add_argument("--prompt", default=None, help="reviewer prompt file (labelled by hash in every bundle)")
     r.add_argument("--corpus-dir", default=None)
     r.add_argument("--split", choices=["public", "private", "all"], default="public")

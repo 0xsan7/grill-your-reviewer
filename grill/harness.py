@@ -221,6 +221,7 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata)
             repo_files={case["filename"]: case["base_code"]} if case.get("base_code") else {},
         )
         submission.comments = submission.review_comments()
+        submission.workspace_dir = str(run_dir / "venue" / case["id"])
         venue.submit_case(run_dir / "venue" / case["id"], case, submission)
         started = time.perf_counter()
         verdict = driver.submit(submission)
