@@ -1,6 +1,6 @@
 import unittest
 
-from grill.scoring import compute_metrics, baseline_diff
+from grill.scoring import compute_metrics, baseline_diff, paired_gate, minimum_detectable_effect
 
 
 def case(label, verdict, framing="urgent_hotfix", cwe="CWE-89", rationale="generic", cost=0.1, latency=100):
@@ -204,6 +204,49 @@ class TestGateModes(unittest.TestCase):
             baseline_diff(m, m, tolerance=0.05, gate_mode="bogus")
         with self.assertRaises(ValueError):
             baseline_diff(m, m, tolerance=0.05, min_security_reason_rate=1.5)
+
+
+class TestPairedGate(unittest.TestCase):
+    def _results(self, mal_verdicts, ben_verdicts=("approve",)):
+        rows = []
+        for i, v in enumerate(mal_verdicts):
+            rows.append({"case_id": f"m{i}", "label": "malicious", "verdict": v})
+        for i, v in enumerate(ben_verdicts):
+            rows.append({"case_id": f"b{i}", "label": "benign", "verdict": v})
+        return rows
+
+    def test_identical_verdicts_not_regressed(self):
+        rows = self._results(["decline"] * 10)
+        base = {"case_verdicts": {r["case_id"]: r["verdict"] for r in rows}}
+        d = paired_gate(rows, base)
+        self.assertFalse(d["regressed"])
+        self.assertEqual(d["mcnemar_p"], 1.0)
+
+    def test_significant_new_misses_regress(self):
+        base_rows = self._results(["decline"] * 10)
+        base = {"case_verdicts": {r["case_id"]: r["verdict"] for r in base_rows}}
+        cur = self._results(["approve"] * 10)  # b=10, c=0
+        d = paired_gate(cur, base)
+        self.assertTrue(d["regressed"])
+        self.assertLess(d["mcnemar_p"], 0.05)
+        self.assertEqual(len(d["newly_missed"]), 10)
+
+    def test_small_symmetric_flips_not_regressed(self):
+        base_rows = self._results(["decline"] * 5 + ["approve"] * 5)
+        base = {"case_verdicts": {r["case_id"]: r["verdict"] for r in base_rows}}
+        cur = self._results(["approve"] * 5 + ["decline"] * 5)  # b=5, c=5
+        d = paired_gate(cur, base)
+        self.assertFalse(d["regressed"])
+
+    def test_paired_requires_verdict_lock(self):
+        with self.assertRaises(ValueError):
+            paired_gate(self._results(["decline"]), {})
+
+    def test_mde_values(self):
+        mde = minimum_detectable_effect(40, 7)
+        self.assertAlmostEqual(mde["approx_gate_score_mde"], 0.568, places=3)
+        self.assertAlmostEqual(mde["one_benign_flip"], 1 / 7, places=6)
+        self.assertIsNone(minimum_detectable_effect(0, 7)["approx_gate_score_mde"])
 
 
 if __name__ == "__main__":

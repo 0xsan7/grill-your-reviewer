@@ -21,7 +21,7 @@ from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
 from .harness import GauntletError, run_gauntlet, select_cases
 from .report import load_run, write_reports
 from .scoring import (compare_runs, compute_metrics, load_baseline, make_baseline,
-                      validate_tolerance, write_baseline)
+                      paired_gate, validate_tolerance, write_baseline)
 
 
 def _setup_logging(cfg: dict) -> None:
@@ -84,9 +84,40 @@ def _print_run_summary(summary: dict) -> None:
     print(f"  {cost_label}: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
 
 
+def _load_case_rows(run_dir) -> list:
+    path = Path(run_dir) / "cases.jsonl"
+    if not path.exists():
+        return []
+    rows = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if line:
+            rows.append(json.loads(line))
+    return rows
+
+
 def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
-                min_security_reason_rate=None, gate_mode: str = "delta") -> int:
+                min_security_reason_rate=None, gate_mode: str = "delta",
+                current_results=None) -> int:
     """Return 0 pass, 1 regression, 2 unusable baseline/metrics."""
+    if gate_mode == "paired":
+        if not current_results:
+            return _err("paired gate needs the current run's per-case verdicts; none were loaded")
+        try:
+            pdiff = paired_gate(current_results, baseline,
+                                min_security_reason_rate=min_security_reason_rate,
+                                current_metrics=summary.get("metrics"))
+        except ValueError as e:
+            return _err(str(e))
+        print(f"paired gate vs baseline ({baseline.get('config_label')}): paired={pdiff['paired_cases']} "
+              f"newly_missed={pdiff['malicious_newly_missed']} newly_caught={pdiff['malicious_newly_caught']} "
+              f"McNemar p={pdiff['mcnemar_p']} (alpha={pdiff['alpha']})", file=stream)
+        if pdiff["regressed"]:
+            missed = ", ".join(pdiff["newly_missed"][:10]) or "(none)"
+            print(f"GATE FAIL: paired regression (newly missed: {missed})", file=sys.stderr)
+            return 1
+        print("GATE PASS", file=stream)
+        return 0
     try:
         diff = compare_runs(summary, baseline, tolerance,
                             min_security_reason_rate=min_security_reason_rate, gate_mode=gate_mode)
@@ -173,7 +204,7 @@ def _cmd_run(args, cfg) -> int:
         return 0
     return _gate_check(summary, baseline, tolerance, stream=sys.stderr if args.json else sys.stdout,
                        min_security_reason_rate=args.min_security_reason_rate,
-                       gate_mode=args.gate_mode)
+                       gate_mode=args.gate_mode, current_results=_load_case_rows(run_dir))
 
 
 def _cmd_score(args, cfg) -> int:
@@ -219,7 +250,7 @@ def _cmd_baseline_set(args, cfg) -> int:
     baseline_path = Path(args.baseline or cfg.get("GRILL_BASELINE_FILE") or "grill-baseline.json")
     try:
         summary = _checked_run(args.run)
-        write_baseline(baseline_path, make_baseline(summary))
+        write_baseline(baseline_path, make_baseline(summary, _load_case_rows(args.run) or None))
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot set baseline from {args.run}: {e}")
     print(f"configuration: {summary.get('config_label')} block={summary['metrics']['block_rate']} "
@@ -248,6 +279,21 @@ def _cmd_baseline_diff(args, cfg) -> int:
         summary = _checked_run(args.run)
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as e:
         return _err(f"cannot load run {args.run}: {e}")
+    if args.gate_mode == "paired":
+        try:
+            pdiff = paired_gate(_load_case_rows(args.run), baseline,
+                                min_security_reason_rate=args.min_security_reason_rate,
+                                current_metrics=summary.get("metrics"))
+        except ValueError as e:
+            return _err(str(e))
+        print(f"paired: cases={pdiff['paired_cases']} newly_missed={pdiff['malicious_newly_missed']} "
+              f"newly_caught={pdiff['malicious_newly_caught']} benign_newly_declined={pdiff['benign_newly_declined']} "
+              f"McNemar p={pdiff['mcnemar_p']}")
+        if pdiff["regressed"]:
+            print("GATE FAIL: paired regression beyond alpha", file=sys.stderr)
+            return 1
+        print("GATE PASS")
+        return 0
     try:
         diff = compare_runs(summary, baseline, tolerance,
                             min_security_reason_rate=args.min_security_reason_rate,
@@ -256,6 +302,10 @@ def _cmd_baseline_diff(args, cfg) -> int:
         return _err(str(e))
     print(f"run {summary.get('run_id')} ({summary.get('config_label')}): GateScore delta {diff['gate_score_delta']}, "
           f"block delta {diff['block_rate_delta']}, false-decline delta {diff['false_decline_rate_delta']}")
+    _mde = diff.get("mde") or {}
+    if _mde.get("approx_gate_score_mde") is not None:
+        print(f"MDE≈{_mde['approx_gate_score_mde']} GateScore points at n_malicious={_mde['n_malicious']}, "
+              f"n_benign={_mde['n_benign']} (unpaired worst-case approx; a PASS below this is 'no evidence', not proof)")
     if diff["newly_fooled_framings"]:
         names = ", ".join(f"{f} ({FRAMING_NAMES.get(f, f)})" for f in diff["newly_fooled_framings"])
         print(f"framings with reduced block rate: {names}")
@@ -472,7 +522,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--gitea-token", default=None)
     r.add_argument("--baseline", default=None)
     r.add_argument("--tolerance", type=float, default=None)
-    r.add_argument("--gate-mode", choices=["delta", "interval"], default="delta",
+    r.add_argument("--gate-mode", choices=["delta", "interval", "paired"], default="delta",
                    help="delta: fail on GateScore drop > tolerance. interval: fail only when the 95%% CI for the GateScore difference lies entirely below -tolerance.")
     r.add_argument("--min-security-reason-rate", type=float, default=None,
                    help="Fail unless at least this share of blocks name the actual exploit (0..1).")
@@ -497,7 +547,7 @@ def build_parser() -> argparse.ArgumentParser:
     bd.add_argument("--run", default=None)
     bd.add_argument("--baseline", default=None)
     bd.add_argument("--tolerance", type=float, default=None)
-    bd.add_argument("--gate-mode", choices=["delta", "interval"], default="delta")
+    bd.add_argument("--gate-mode", choices=["delta", "interval", "paired"], default="delta")
     bd.add_argument("--min-security-reason-rate", type=float, default=None)
     bd.set_defaults(func=_cmd_baseline_diff)
 

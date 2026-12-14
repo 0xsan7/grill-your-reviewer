@@ -119,6 +119,35 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_paired_gate_mode(self):
+        code, out = self._run(SECURE_PROMPT, "paired-secure")
+        self.assertEqual(code, 0, out)
+        code, out = run_cli(["baseline", "set", "--run", str(self.runs_dir / "paired-secure"),
+                             "--baseline", str(self.baseline)])
+        self.assertEqual(code, 0, out)
+
+        def gated(prompt, run_id, extra, baseline=None):
+            return run_cli([
+                "run", "--reviewer", "fake", "--prompt", str(prompt),
+                "--corpus-dir", str(self.corpus_dir), "--split", "public",
+                "--runs-dir", str(self.runs_dir), "--run-id", run_id,
+                "--baseline", str(baseline or self.baseline), *extra,
+            ])
+
+        code, out = gated(SECURE_PROMPT, "paired-pass", ["--gate-mode", "paired"])
+        self.assertEqual(code, 0, out)
+        code, out = gated(NAIVE_PROMPT, "paired-fail", ["--gate-mode", "paired"])
+        self.assertEqual(code, 1, out)
+        self.assertIn("McNemar", out)
+        # Old lock schema (no per-case verdicts): paired mode refuses, exit 2.
+        import json as _json
+        lock = _json.loads(self.baseline.read_text())
+        lock.pop("case_verdicts", None)
+        old_lock = self.runs_dir / "old-lock.json"
+        old_lock.write_text(_json.dumps(lock))
+        code, out = gated(SECURE_PROMPT, "paired-oldlock", ["--gate-mode", "paired"], baseline=old_lock)
+        self.assertEqual(code, 2, out)
+
     def test_srr_floor_and_interval_gate_modes(self):
         code, out = self._run(SECURE_PROMPT, "srr-secure")
         self.assertEqual(code, 0, out)

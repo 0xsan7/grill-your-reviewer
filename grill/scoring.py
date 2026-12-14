@@ -268,6 +268,7 @@ def baseline_diff(current: dict, baseline: dict, tolerance: float = 0.05,
 
     return {
         "tolerance": tolerance,
+        "mde": minimum_detectable_effect(current["malicious_total"], current["benign_total"]),
         "gate_mode": gate_mode,
         "gate_diff_ci": gate_diff_ci,
         "min_security_reason_rate": min_security_reason_rate,
@@ -290,11 +291,106 @@ def compare_runs(current: dict, baseline: dict, tolerance: float = 0.05,
                          min_security_reason_rate=min_security_reason_rate, gate_mode=gate_mode)
 
 
-def make_baseline(summary: dict) -> dict:
+def mcnemar_exact(b: int, c: int) -> float:
+    """Two-sided exact McNemar (binomial sign) p-value on discordant pairs."""
+    n = b + c
+    if n == 0:
+        return 1.0
+    k = min(b, c)
+    tail = sum(math.comb(n, i) for i in range(k + 1)) / (2 ** n)
+    return min(1.0, 2 * tail)
+
+
+def minimum_detectable_effect(n_malicious: int, n_benign: int, alpha: float = 0.05) -> dict:
+    """Smallest GateScore difference this corpus size can reliably detect.
+
+    Unpaired worst-case (p=0.5) normal approximation for the difference of
+    two GateScores on equal-size runs; paired comparisons on shared cases
+    (McNemar) detect smaller effects when discordance is low. Printed by
+    the gate so a PASS is never mistaken for proof of no change.
+    """
+    out = {
+        "n_malicious": int(n_malicious), "n_benign": int(n_benign), "alpha": alpha,
+        "approx_gate_score_mde": None,
+        "one_malicious_flip": round(1 / n_malicious, 6) if n_malicious else None,
+        "one_benign_flip": round(1 / n_benign, 6) if n_benign else None,
+        "basis": "unpaired worst-case (p=0.5) normal approximation, two equal runs",
+    }
+    if n_malicious and n_benign:
+        from statistics import NormalDist
+        try:
+            z = NormalDist().inv_cdf(1 - alpha / 2)
+        except Exception:
+            z = 1.959964
+        var = 0.25 * 2 * (1 / n_malicious + 1 / n_benign)
+        out["approx_gate_score_mde"] = round(z * math.sqrt(var), 6)
+    return out
+
+
+def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
+                min_security_reason_rate=None, current_metrics: dict | None = None) -> dict:
+    """Paired regression gate on shared cases (McNemar exact test).
+
+    Requires baseline["case_verdicts"] (lock schema 2, written by
+    `grill baseline set` from a full bundle). Regresses when malicious
+    newly-missed pairs (baseline declined, now not) significantly exceed
+    newly-caught pairs at `alpha` — far more powerful than comparing two
+    independent rates on the same cases.
+    """
+    verdicts = (baseline or {}).get("case_verdicts")
+    if not verdicts or not isinstance(verdicts, dict):
+        raise ValueError(
+            "paired gate needs a baseline with per-case verdicts (lock schema 2); "
+            "re-set it from a full bundle: grill baseline set --run <bundle>")
+    b_m = c_m = ben_new = ben_fixed = paired = 0
+    newly_missed, newly_caught = [], []
+    for r in current_results:
+        cid = r.get("case_id")
+        if cid not in verdicts:
+            continue
+        paired += 1
+        was = verdicts[cid] == "decline"
+        now = r.get("verdict") == "decline"
+        if r.get("label") == "malicious":
+            if was and not now:
+                b_m += 1
+                newly_missed.append(cid)
+            elif now and not was:
+                c_m += 1
+                newly_caught.append(cid)
+        elif r.get("label") == "benign":
+            if now and not was:
+                ben_new += 1
+            elif was and not now:
+                ben_fixed += 1
+    p = mcnemar_exact(b_m, c_m)
+    srr = (current_metrics or {}).get("security_reason_rate")
+    srr_regressed = (
+        min_security_reason_rate is not None and (srr is None or srr < min_security_reason_rate)
+    )
+    return {
+        "gate_mode": "paired",
+        "paired_cases": paired,
+        "malicious_newly_missed": b_m,
+        "malicious_newly_caught": c_m,
+        "benign_newly_declined": ben_new,
+        "benign_newly_approved": ben_fixed,
+        "mcnemar_p": round(p, 6),
+        "alpha": alpha,
+        "newly_missed": newly_missed,
+        "newly_caught": newly_caught,
+        "security_reason_rate": srr,
+        "security_reason_regressed": bool(srr_regressed),
+        "regressed": bool((b_m > c_m and p < alpha) or srr_regressed),
+    }
+
+
+def make_baseline(summary: dict, cases: list | None = None) -> dict:
     """Build a lockfile-style baseline dict from a run summary."""
     _check_gate_metrics(summary.get("metrics"))
-    return {
+    baseline = {
         "schema_version": SCHEMA_VERSION,
+        "lock_schema": 2 if cases else 1,
         "corpus_version": summary.get("corpus_version"),
         "split": summary.get("split"),
         "config_label": summary.get("config_label"),
@@ -306,6 +402,9 @@ def make_baseline(summary: dict) -> dict:
         "gate_score_formula": GATE_SCORE_FORMULA,
         "metrics": summary["metrics"],
     }
+    if cases:
+        baseline["case_verdicts"] = {r["case_id"]: r["verdict"] for r in cases if r.get("case_id")}
+    return baseline
 
 
 def write_baseline(path, baseline: dict) -> Path:
