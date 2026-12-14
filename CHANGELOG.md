@@ -2,6 +2,20 @@
 
 All notable changes. Scores are comparable only within a corpus version — see `corpus/meta.json`.
 
+## [1.0.1] — 2026-12-14
+
+Patch release fixing the v1.0.0 release-audit findings (0 P0; v1.0.0 remains intact).
+
+### Fixed
+- **Dashboard evidence consistency (P1):** every publication carries a unique revision (legacy bundles derive a content-bound one); case views are painted from a single API snapshot and stale revisions trigger a reload instead of mixing verdicts/transcripts across a reused run ID.
+- **Leaderboard comparability (P1):** ranks now restart within identical corpus + split + case-selection cohorts; samples without a verifiable selection digest are listed unranked, in both the dashboard API/UI and the static generator.
+- **Negative CI proof (P1):** the weakened-prompt job now keeps corpus-build failures fatal, asserts exit 1 *plus* `GATE FAIL` output, a fresh evidence bundle, and the scored metrics (GateScore 0.0) — and separately exercises the composite action's negative path. An unrelated crash can no longer pass as a gate regression.
+- **Gate validation (P2):** per-framing false-decline rates, bucket numerator bounds, empty-denominator (`None`) rates, and security-reason counts are now validated; contradictory locks are refused with exit 2.
+- **Selected case visibility (P2):** the active case is scrolled into view inside its list after mount.
+- **Hover vs keyboard (P3):** pointer hover is a temporary preview only and never moves the committed selection.
+- **Packaging:** dashboard assets ship as wheel data-files with an installed-layout fallback; a wheel-smoke CI job serves assets from an installed wheel outside the checkout.
+- CI adds Python 3.13 and a headless-Chrome browser proof job (`tests/dashboard.mjs`). The shipped demo baseline was regenerated with a selection digest.
+
 ## [1.0.0] — 2026-12-13
 
 ### Added
