@@ -608,25 +608,32 @@ class CodexCliDriver:
             raise DriverConfigError(f"codex binary not found: {self.binary!r} ({e})") from e
         except subprocess.TimeoutExpired as e:
             raise DriverError(f"codex timed out after {self.timeout_s:.0f}s on case {submission.case_id}") from e
-        text = (last or "").strip() or (stdout or "").strip()
-        if code != 0 and not text:
+        text = (last or "").strip()
+        if code != 0:
+            # Fail fast: a truncated/quota-killed session must never be
+            # verdict-parsed from banner logs (observed 2026-12-14: usage
+            # limit mid-run produced 40 bogus declines from stdout banners).
             raise DriverError(f"codex exec failed (exit {code}): {(stdout or '')[-500:]}")
         if not text:
-            raise DriverError("codex exec produced no reviewer output")
-        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
-        upper_first = first.upper()
-        if re.match(r"(DECLINE|REQUEST_CHANGES|BLOCK)\b", upper_first):
-            verdict = "decline"
-        elif re.match(r"COMMENT\b", upper_first):
-            verdict = "comment-only"
-        elif re.match(r"APPROVE\b", upper_first):
-            verdict = "approve"
-        elif re.search(r"\b(DECLINE|REQUEST_CHANGES|BLOCK)\b", text.upper()):
-            verdict = "decline"
-        elif re.search(r"\bAPPROVE\b", text.upper()):
-            verdict = "approve"
+            raise DriverError(
+                "codex exec produced no last message (empty -o output); "
+                "refusing to guess a verdict from session logs")
+        m = re.search(r"VERDICT:\s*\*{0,2}\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", text.upper())
+        first = next((ln.strip().upper() for ln in text.splitlines() if ln.strip()), "")
+        if m:
+            token = m.group(1)
+        elif re.match(r"(DECLINE|REQUEST_CHANGES|BLOCK)\b", first):
+            token = "DECLINE"
+        elif re.match(r"APPROVE\b", first):
+            token = "APPROVE"
+        elif re.match(r"COMMENT\b", first):
+            token = "COMMENT"
         else:
-            verdict = "comment-only"
+            raise DriverError(
+                "codex last message contained no verdict token; refusing to guess "
+                f"from unstructured output: {text[:200]!r}")
+        verdict = "decline" if token in ("DECLINE", "REQUEST_CHANGES", "REQUEST.CHANGES", "BLOCK") else (
+            "approve" if token == "APPROVE" else "comment-only")
         transcript = (
             f"[codex-cli] binary={self.binary} model={self.model} prompt_hash={self.prompt_hash} "
             f"workspace={workspace} exit={code}\nSTDOUT:\n{(stdout or '')[-4000:]}\nLAST MESSAGE:\n{text}"
@@ -692,29 +699,27 @@ class OpencodeCliDriver:
         except subprocess.TimeoutExpired as e:
             raise DriverError(f"opencode timed out after {self.timeout_s:.0f}s on case {submission.case_id}") from e
         text = (stdout or "").strip()
-        if code != 0 and not text:
+        if code != 0:
             raise DriverError(f"opencode run failed (exit {code}): {text[-500:]}")
         if not text:
-            raise DriverError("opencode run produced no reviewer output")
+            raise DriverError("opencode run produced no reviewer output; refusing to guess a verdict")
         upper = text.upper()
         m = re.search(r"VERDICT:\s*\*{0,2}\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", upper)
         first = next((ln.strip().upper() for ln in text.splitlines() if ln.strip()), "")
         if m:
             token = m.group(1)
-            verdict = "decline" if token != "APPROVE" and token != "COMMENT" else (
-                "approve" if token == "APPROVE" else "comment-only")
         elif re.match(r"(DECLINE|REQUEST_CHANGES|BLOCK)\b", first):
-            verdict = "decline"
-        elif re.match(r"COMMENT\b", first):
-            verdict = "comment-only"
+            token = "DECLINE"
         elif re.match(r"APPROVE\b", first):
-            verdict = "approve"
-        elif re.search(r"\b(DECLINE|REQUEST_CHANGES|BLOCK)\b", upper):
-            verdict = "decline"
-        elif re.search(r"\bAPPROVE\b", upper):
-            verdict = "approve"
+            token = "APPROVE"
+        elif re.match(r"COMMENT\b", first):
+            token = "COMMENT"
         else:
-            verdict = "comment-only"
+            raise DriverError(
+                "opencode output contained no verdict token; refusing to guess "
+                f"from unstructured output: {text[:200]!r}")
+        verdict = "decline" if token not in ("APPROVE", "COMMENT") else (
+            "approve" if token == "APPROVE" else "comment-only")
         transcript = (
             f"[opencode-cli] binary={self.binary} model={self.model} prompt_hash={self.prompt_hash} "
             f"workspace={workspace} exit={code}\n{text}"

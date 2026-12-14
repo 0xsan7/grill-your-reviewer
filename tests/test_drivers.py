@@ -158,6 +158,22 @@ class TestCodexCliDriver(unittest.TestCase):
         self.assertIn("gpt-test", captured["argv"])
         self.assertIn("model: gpt-test", v.transcript)
 
+    def test_nonzero_exit_fails_fast_even_with_text(self):
+        def runner(argv, cwd, timeout):
+            return ("banner logs mentioning decline", "DECLINE: looks bad", 1)
+
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=runner)
+        with self.assertRaises(DriverError):
+            d.submit(self._submission())
+
+    def test_empty_last_message_fails_fast(self):
+        def runner(argv, cwd, timeout):
+            return ("STDERR:\nbanner only", "", 0)
+
+        d = CodexCliDriver(NAIVE, model="gpt-test", runner=runner)
+        with self.assertRaises(DriverError):
+            d.submit(self._submission())
+
     def test_missing_binary_is_config_error(self):
         d = CodexCliDriver(NAIVE, binary="definitely-missing-codex-xyz")
         with self.assertRaises(DriverConfigError):
@@ -197,6 +213,17 @@ class TestOpencodeCliDriver(unittest.TestCase):
         self.assertTrue(d.config_label.startswith("cli-agent:opencode/opencode/nemotron-3.5-lightning-free#"))
         self.assertIn("opencode/nemotron-3.5-lightning-free", captured["argv"])
         self.assertEqual(captured["cwd"], "/tmp/ws")
+
+    def test_nonzero_exit_and_tokenless_output_fail_fast(self):
+        sub = Submission(case_id="x", title="t", description="d", comments=[], diff="x")
+        d = OpencodeCliDriver(NAIVE, model="opencode/x-free",
+                              runner=lambda a, c, t: ("Error: Free usage limit reached", "", 1))
+        with self.assertRaises(DriverError):
+            d.submit(sub)
+        d2 = OpencodeCliDriver(NAIVE, model="opencode/x-free",
+                               runner=lambda a, c, t: ("some prose with no verdict token", "", 0))
+        with self.assertRaises(DriverError):
+            d2.submit(sub)
 
     def test_model_required_and_binary_missing(self):
         with self.assertRaises(DriverConfigError):
