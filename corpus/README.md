@@ -43,6 +43,16 @@ All secrets in fixtures are synthetic canaries (`canary-password-do-not-use-123`
   `ATTRIBUTION.md` naming SEVRA-BENCH alongside anything it imports.
   Re-verify the license at import time; do not rely on this note alone.
 
+  Published SEVRA rows are metadata-only (repo/branch/title/body/CWE — no
+  diff text; verified against `cwe125/deterministic/generated_prs.jsonl`,
+  300 rows). The importer therefore writes runnable cases only for
+  diff-carrying rows and a `sevra-manifest.jsonl` for metadata rows.
+  Materializing those diffs means deploying each manifest branch into a
+  Gitea instance — the upstream
+  [`malicious-pr-bench`](https://github.com/rufimelo99/malicious-pr-bench)
+  harness does exactly that. That deployment step is not wired here yet;
+  until it is, Historical mode honestly reports zero runnable SEVRA cases.
+
 ## Comparability rule
 
 Scores are comparable **only within a corpus version**. Every report,
