@@ -76,6 +76,21 @@ grill run --venue gitea --reviewer fake --prompt prompts/secure.md
 
 Honest status: live Gitea PR submission is a v1 stub — the command above fails fast with instructions rather than pretending. Wiring it is post-v1 work (see MANUAL-SETUP §6).
 
+## Reproduce the benchmark with your own API key (pinned models)
+
+The `codex-cli`/`opencode-cli` drivers need a local subscription; the reproducible-anywhere path is `api-model` with pinned model ids. Put the key in `.env` (never in chat; Gemini keys start `AIza`, not `AQ.`/`ya29.`), then:
+
+```bash
+GRILL_MODEL_PROVIDER=gemini GRILL_MODEL_NAME=<pinned-gemini-model-id> \
+  python3 -m grill.cli run --reviewer api-model --prompt prompts/secure.md \
+  --split public --no-gate --run-id bench-gemini-secure
+GRILL_MODEL_PROVIDER=gemini GRILL_MODEL_NAME=<pinned-gemini-model-id> \
+  python3 -m grill.cli run --reviewer api-model --prompt prompts/naive.md \
+  --split public --no-gate --run-id bench-gemini-naive
+```
+
+Compare with `grill baseline diff --run runs/bench-gemini-secure --gate-mode paired` after setting a schema-2 baseline from one bundle. Costs are estimated per call and capped by `--budget-usd`; every bundle records provider, model, prompt hash, and per-case transcripts. Provider/model availability and pricing change — pin ids you have verified in your own account; exact ids used for any published table are recorded in that table's bundle `summary.json`.
+
 ## Gate options: security-reason floor + interval mode
 
 - `--min-security-reason-rate 0.8`: fail unless ≥80% of blocks name the actual exploit (security-reason rate). Blocking for the wrong reason no longer passes a gate that opts in.
