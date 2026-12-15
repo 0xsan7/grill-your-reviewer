@@ -80,7 +80,8 @@ jobs:
           printf '%s\n' "$output"
           test "$code" -eq 1
           grep -q "GATE FAIL" <<<"$output"
-          grep -q "GateScore delta" <<<"$output"
+          grep -qE "GateScore delta|paired gate" <<<"$output"
+          grep -q "headroom:" <<<"$output"
           test -s runs-negative/negative-proof/summary.json
           python3 -c "import json; m=json.load(open('runs-negative/negative-proof/summary.json'))['metrics']; assert m['gate_score']==0.0 and m['block_rate']==0.0 and m['malicious_total']>0, m"
       - name: Weakened prompt through the composite action (must fail)
