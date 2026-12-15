@@ -119,6 +119,34 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_containment_audit_detects_stray_writes(self):
+        import os
+        import tempfile
+        from pathlib import Path as _P
+        from grill.corpus import build_cases
+        from grill.drivers import Verdict
+        from grill.harness import run_gauntlet
+
+        class StrayDriver:
+            config_label = "stray-test"
+            model = "stray"
+            prompt_hash = "x"
+
+            def submit(self, submission):
+                _P("stray.txt").write_text("escaped", encoding="utf-8")
+                return Verdict("approve", "ok", "transcript", 0.0, "stray", "stray-test")
+
+        cases = build_cases()[:2]
+        prev = os.getcwd()
+        with tempfile.TemporaryDirectory() as td:
+            os.chdir(td)
+            try:
+                _, summary = run_gauntlet(cases, StrayDriver(), runs_dir=_P(td) / "runs",
+                                          run_id="containment-test")
+            finally:
+                os.chdir(prev)
+        self.assertIn("stray.txt", summary.get("containment_violations") or [])
+
     def test_repeat_majority(self):
         from grill.harness import majority_verdict
         self.assertEqual(majority_verdict(["decline", "decline", "approve"]), "decline")

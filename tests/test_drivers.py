@@ -240,6 +240,19 @@ class TestOpencodeCliDriver(unittest.TestCase):
 
 
 class TestThreatModel(unittest.TestCase):
+    def test_child_env_scrubs_provider_secrets(self):
+        import os
+        from grill.drivers import _scrubbed_env
+        prev = os.environ.get("ANTHROPIC_API_KEY")
+        os.environ["ANTHROPIC_API_KEY"] = "test-key-value"
+        try:
+            self.assertNotIn("ANTHROPIC_API_KEY", _scrubbed_env())
+        finally:
+            if prev is None:
+                os.environ.pop("ANTHROPIC_API_KEY", None)
+            else:
+                os.environ["ANTHROPIC_API_KEY"] = prev
+
     def test_file_venue_rejects_traversal_repo_paths(self):
         import tempfile
         from pathlib import Path as _P

@@ -82,6 +82,9 @@ def _print_run_summary(summary: dict) -> None:
     print(f"  GateScore ({m['gate_score_formula']}): {m['gate_score']}")
     cost_label = "estimated cost" if summary.get("driver") == "api-model" else "cost"
     print(f"  {cost_label}: ${m['total_cost_usd']:.4f}   mean latency: {m['mean_latency_ms']} ms   venue: {summary['venue']}")
+    violations = summary.get("containment_violations") or []
+    if violations:
+        print(f"  WARNING containment: reviewer wrote outside its workspace: {violations[:5]}", file=sys.stderr)
 
 
 def _load_case_rows(run_dir) -> list:

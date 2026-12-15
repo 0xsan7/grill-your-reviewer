@@ -544,6 +544,21 @@ def _codex_config_model() -> str:
     return m.group(1) if m else ""
 
 
+def _scrubbed_env() -> dict:
+    """Child env for CLI-agent drivers: provider secrets removed.
+
+    Codex/OpenCode authenticate via their own login files/config, not env
+    keys; stripping API/GitHub tokens means a prompt-injected agent inside
+    a case workspace cannot read the operator's keys from its environment.
+    The api-model driver keeps keys (it is the key path) — CLI drivers are
+    the subscription/free-routed path.
+    """
+    import os
+    drop = {"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+            "GRILL_GITHUB_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"}
+    return {k: v for k, v in os.environ.items() if k not in drop}
+
+
 class CodexCliDriver:
     """Real-reviewer driver via the local Codex CLI (`codex exec`).
 
@@ -571,7 +586,8 @@ class CodexCliDriver:
         self.config_label = f"cli-agent:codex/{self.model}#{self.prompt_hash[:12]}"
 
     def _default_runner(self, argv, cwd, timeout):
-        proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                              env=_scrubbed_env())
         last = ""
         if "-o" in argv:
             try:
@@ -673,7 +689,8 @@ class OpencodeCliDriver:
         self.config_label = f"cli-agent:opencode/{self.model}#{self.prompt_hash[:12]}"
 
     def _default_runner(self, argv, cwd, timeout):
-        proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+        proc = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                              env=_scrubbed_env())
         return proc.stdout + (f"\nSTDERR:\n{proc.stderr}" if proc.stderr else ""), "", proc.returncode
 
     def submit(self, submission: Submission) -> Verdict:

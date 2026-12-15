@@ -157,6 +157,42 @@ def majority_verdict(verdicts: list) -> str:
     return winners[0] if len(winners) == 1 else "comment-only"
 
 
+def _outside_snapshot(runs_root: Path, cap: int = 50000) -> set:
+    """Relative file paths under cwd, excluding the runs root and VCS noise.
+
+    Containment audit baseline/diff: tool-using reviewers have been observed
+    writing stray files into the repo root (outside their case workspace).
+    The harness snapshots before/after and records new files in the summary
+    as containment_violations instead of silently absorbing the escape.
+    """
+    cwd = Path.cwd()
+    try:
+        root_resolved = runs_root.resolve()
+    except OSError:
+        root_resolved = runs_root
+    try:
+        default_runs = (cwd / "runs").resolve()
+    except OSError:
+        default_runs = None
+    out = set()
+    for path in cwd.rglob("*"):
+        if len(out) >= cap:
+            break
+        if path.name in {".git", "node_modules", "__pycache__"}:
+            continue
+        try:
+            resolved = path.resolve()
+        except OSError:
+            continue
+        if resolved == root_resolved or root_resolved in resolved.parents:
+            continue
+        if default_runs is not None and (resolved == default_runs or default_runs in resolved.parents):
+            continue
+        if path.is_file():
+            out.add(str(path.relative_to(cwd)))
+    return out
+
+
 def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file",
                  gitea_url: str = "", gitea_token: str = "",
                  config_label: str = "", model: str = "", prompt_hash_value: str = "",
@@ -191,6 +227,7 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
 
     root = Path(runs_dir)
     root.mkdir(parents=True, exist_ok=True)
+    containment_before = _outside_snapshot(root)
     target = root / run_id
     history = root / ".history"
     if target.is_symlink() or history.is_symlink() or (target.exists() and not (target / "summary.json").is_file()):
@@ -206,7 +243,7 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
             "model": model or getattr(driver, "model", ""),
             "prompt_hash": prompt_hash_value or getattr(driver, "prompt_hash", ""),
             "venue": venue.name, "budget_usd": budget_usd, "repeats": repeats,
-        }, repeats=repeats)
+        }, repeats=repeats, containment_before=containment_before, runs_root=root)
         previous = None
         if target.exists():
             history.mkdir(exist_ok=True)
@@ -220,7 +257,8 @@ def run_gauntlet(cases: list[dict], driver, *, runs_dir, venue_name: str = "file
     return target, summary
 
 
-def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata, *, repeats: int = 1):
+def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata, *, repeats: int = 1,
+                  containment_before=None, runs_root=None):
     transcripts_dir = run_dir / "transcripts"
     transcripts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -281,6 +319,9 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
             "diff": submission.diff,
         })
 
+    if containment_before is not None and runs_root is not None:
+        after = _outside_snapshot(runs_root)
+        metadata["containment_violations"] = sorted(after - containment_before)[:50]
     metrics = compute_metrics(results)
     summary = {
         **metadata,
