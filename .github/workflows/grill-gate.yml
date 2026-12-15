@@ -1,0 +1,32 @@
+# Dogfood: gate this repo's own reviewer-config changes.
+# Fires only when the gated config (prompt / baseline / this workflow / the
+# Action itself) changes, posts the verdict as a PR comment, and fails the
+# check on regression. Point `prompt:` at the same file your real reviewer
+# workflow uses in your own repo.
+name: grill-gate
+
+on:
+  pull_request:
+    paths:
+      - "prompts/**"
+      - "grill-baseline.json"
+      - "action.yml"
+      - ".github/workflows/grill-gate.yml"
+      - "examples/grill-gate.yml"
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  gauntlet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./
+        with:
+          reviewer: fake
+          prompt: prompts/secure.md
+          baseline: grill-baseline.json
+          gate-mode: paired
+          comment-on-pr: "true"

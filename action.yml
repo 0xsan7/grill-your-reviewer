@@ -49,6 +49,10 @@ inputs:
     description: "Per-case repeats with majority verdict (multiplies cost/latency)"
     required: false
     default: "1"
+  comment-on-pr:
+    description: "Post the gauntlet verdict (rates, MDE, flips) as a PR comment; needs pull-requests: write permission"
+    required: false
+    default: "false"
   no-gate:
     description: "Set to 'true' to run without the baseline comparison"
     required: false
@@ -110,6 +114,15 @@ runs:
         set -e
         { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
         exit "$status"
+    - name: Comment gauntlet verdict on PR
+      if: ${{ always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request' }}
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: |
+        if [[ -n "${PR_NUMBER:-}" && -f "${GITHUB_STEP_SUMMARY:-}" ]]; then
+          gh pr comment "$PR_NUMBER" --body-file "$GITHUB_STEP_SUMMARY" || echo "::warning::GrillYourReviewer PR comment failed"
+        fi
     - name: Upload evidence bundle
       uses: actions/upload-artifact@v4
       if: always()
