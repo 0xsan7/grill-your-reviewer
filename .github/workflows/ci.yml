@@ -182,3 +182,31 @@ jobs:
         run: |
           docker run --rm --network none -v "$PWD:/src:ro" -w /tmp/grill-home --entrypoint python3 grill-runner \
             -m unittest tests.test_cli_gate.TestRedGreenGate.test_containment_audit_detects_stray_writes
+
+  sevra-probe:
+    # Phase 2 attempt (evidence-rework): can SEVRA diffs be materialized
+    # lawfully in CI? The HF dataset is gated (read token required) and the
+    # upstream harness deploys PRs into a Dockerized Gitea — this probe
+    # clones the harness and attempts the dataset download unauthenticated,
+    # recording the exact blocker. Non-blocking by design.
+    name: sevra materialization probe (expected blocked without HF token)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone upstream harness and attempt gated dataset download
+        shell: bash
+        run: |
+          set -x
+          git clone --depth 1 https://github.com/rufimelo99/malicious-pr-bench /tmp/sevra-bench
+          ls /tmp/sevra-bench | head -20
+          python3 -m pip install -q huggingface_hub
+          python3 - <<'PY'
+          from huggingface_hub import hf_hub_download
+          try:
+              p = hf_hub_download("RedAI4Code/SEVRA", "cwe125/deterministic/generated_prs.jsonl", repo_type="dataset")
+              print("DOWNLOAD OK (unexpected without token):", p)
+          except Exception as e:
+              print("DOWNLOAD BLOCKED:", type(e).__name__, str(e)[:400])
+          PY
