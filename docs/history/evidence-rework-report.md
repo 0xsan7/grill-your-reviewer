@@ -6,7 +6,7 @@
 |---|---|---|
 | 0 Orient/freeze/cost | DONE | Freeze committed pre-run; cost estimator + ledger landed; pricing unset → estimates `None` |
 | 1 Label validity offline | DONE | 5 fixture defects fixed; STRICT=168 per-case (provisional, pre-adjudication) |
-| 2 Real-world cases | BLOCKED | SEVRA diffs never published as text (metadata verified); regeneration needs model credentials + Docker. Real benign needs per-case curation (search returned junk) |
+| 2 Real-world cases | PARTIAL | corpus-real built (15 GHSA/OSV fixes ×2, verified); SEVRA materialization still BLOCKED (diffs never published as text) |
 | 3 Pilot | BLOCKED | No provider key; WEAK/MID/STRONG unset |
 | 4 Adjudication + main run | BLOCKED | ADJUDICATOR_MODEL unset, no key |
 | 5 Decline classification | BLOCKED | LABELER_MODEL unset, no key |

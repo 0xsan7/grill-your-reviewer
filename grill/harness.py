@@ -262,6 +262,7 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
     completed = load_completed_ledger(runs_root) if runs_root is not None else {}
     resume_model = metadata.get("model") or getattr(driver, "model", "")
     resume_prompt_hash = metadata.get("prompt_hash", "")
+    resume_config = metadata.get("config_label") or getattr(driver, "config_label", "")
 
     results: list[dict] = []
     for case in cases:
@@ -289,6 +290,11 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
         for rep_idx in range(repeats):
             key = (resume_model, resume_prompt_hash, case["id"], rep_idx)
             entry = completed.get(key)
+            # Same (model, prompt, case, repeat) under a different effective
+            # config (e.g. deterministic-precheck wrapper) must not reuse:
+            if entry is not None and entry.get("config_label") and resume_config \
+                    and entry["config_label"] != resume_config:
+                entry = None
             if entry is not None:
                 try:
                     cost = float(entry.get("cost_usd") or 0.0)

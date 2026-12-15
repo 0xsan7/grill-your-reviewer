@@ -57,3 +57,12 @@
 - METHODOLOGY: deviations-from-preregistration list added; label-validity §B, gate-validity §D, threats retained.
 - No new root markdown files. Final report: `docs/history/evidence-rework-report.md`.
 - Exit: DONE.
+
+## Round 2 follow-up (2026-12-15, same branch/version)
+
+1. **Reconciliation:** every cited number in the report/README now carries a bundle id. Retracted: pooled weak-model 8/0 p=0.0078 (separate buckets: malicious 7v1 p=0.0703125, benign 1v0 p=1.0); fake-naive 7/7 row (no such bundle; `wakeup-weakened` is 0/40, 0/7); Codex 2/7 paired claim (belongs to `codex-benchmark-secure-2`; paired rows use 3/7 first bundles). Corpus-v1 cross-model GateScore comparisons marked invalid (flawed benign controls).
+2. **Resume:** harness reads `runs/ledger.jsonl`, skips recorded (model, prompt_hash, case_id, repeat) calls under the same effective config, persists verdict/rationale/transcript per call. Killed-run test: 2 calls before kill, 0 repeats after.
+3. **Gate:** headroom report on every verdict; too-low headroom (<6 baseline-correct per bucket) → INCONCLUSIVE. Paired is default (CLI + Action). `--inconclusive=warn|fail`, default `fail` (exit 3).
+4. **Action:** exactly one host gauntlet invocation (else-branch, static test); stubbed simulation proves tool-using drivers never reach host python; container egress documented (default Docker bridge, internet-capable, not provider-restricted).
+5. **Real slice:** `corpus-real` built — 15 GHSA/OSV fixes ×2 = 30 cases (requests×2, urllib3×4, jinja×4, werkzeug, aiohttp×2, cryptography, setuptools), permissive licenses only with per-case evidence in `corpus-real/meta.json`; idna candidate rejected (release commit, not fix). Separate split, playback-verified offline.
+6. **macOS CI:** original run 49515464135 attempt 2 (rerun of cancelled macOS job) was cancelled again before the macOS job ran (all other jobs success); final HEAD run reported in chat.

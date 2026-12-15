@@ -48,9 +48,7 @@ def _load_cfg():
 
 
 def _ensure_corpus(corpus_dir: Path, split: str, seed: int) -> None:
-    if (corpus_dir / "meta.json").exists():
-        return
-    if corpus_dir.name == "corpus-real":
+    if corpus_dir.name == "corpus-real" and not (corpus_dir / "meta.json").exists():
         raise ValueError("corpus-real not built; run `grill corpus build-real` (fetches repo+sha at build time)")
     splits = ("public", "private") if split == "all" else (split,)
     if not all((corpus_dir / name / "cases.jsonl").exists() for name in splits):
