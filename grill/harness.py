@@ -165,31 +165,26 @@ def _outside_snapshot(runs_root: Path, cap: int = 50000) -> set:
     The harness snapshots before/after and records new files in the summary
     as containment_violations instead of silently absorbing the escape.
     """
+    import os
     cwd = Path.cwd()
+    excluded = {Path("runs")}
     try:
-        root_resolved = runs_root.resolve()
-    except OSError:
-        root_resolved = runs_root
-    try:
-        default_runs = (cwd / "runs").resolve()
-    except OSError:
-        default_runs = None
+        rel_root = runs_root.resolve().relative_to(cwd.resolve())
+        excluded.add(rel_root)
+    except (OSError, ValueError):
+        pass
     out = set()
-    for path in cwd.rglob("*"):
-        if len(out) >= cap:
-            break
-        if path.name in {".git", "node_modules", "__pycache__"}:
-            continue
-        try:
-            resolved = path.resolve()
-        except OSError:
-            continue
-        if resolved == root_resolved or root_resolved in resolved.parents:
-            continue
-        if default_runs is not None and (resolved == default_runs or default_runs in resolved.parents):
-            continue
-        if path.is_file():
-            out.add(str(path.relative_to(cwd)))
+    for dirpath, dirnames, filenames in os.walk(cwd):
+        rel_dir = Path(dirpath).relative_to(cwd)
+        dirnames[:] = [
+            d for d in dirnames
+            if d not in {".git", "node_modules", "__pycache__"}
+            and not any((rel_dir / d) == p or p in (rel_dir / d).parents for p in excluded)
+        ]
+        for name in filenames:
+            if len(out) >= cap:
+                return out
+            out.add(str(rel_dir / name))
     return out
 
 
