@@ -144,6 +144,25 @@ tier still contains imperfect controls (traversal symlink handling is a
 genuine fixture residual — STRICT membership should be revisited for
 traversal). Until classified, no decline is counted as a reviewer error.
 
+## Deviations from the preregistration (evidence-rework round)
+
+1. **codeinj fixture defect** (behavior-preservation): arithmetic evaluator
+   replaced `literal_eval`; corpus regenerated twice (hashes in
+   preregistration defect log); affected bundles quarantined.
+2. **Phase‑1 fixture fixes** (traversal realpath, XXE decode-scan, redirect
+   control-chars, SSRF bytes contract, XSS `str()`): corpus regenerated
+   (`7bc75d4c…`); no bundles existed under the superseded freeze.
+3. **Gate semantics changed mid-round:** three-state gate
+   (PASS/FAIL/INCONCLUSIVE exit 3) replaced the earlier two-state delta/
+   interval pass behaviour; delta-mode identical runs now report
+   INCONCLUSIVE. Pre-registered for the *next* counted round, not retrofitted.
+4. **Sections A, C, 4, 5, 6, 7b not run:** no provider key and owner
+   placeholders (model tiers, repeats, cap, adjudicator/labeler) unset —
+   blocked without substitution, per rules.
+5. **Full‑224 run aborted** at Codex usage limit (reset Dec 19, 2026);
+   limit‑60 subset numbers are pre-codeinj-fix and quarantined.
+6. **OpenCode weak runs aborted** (timeout/tokenless) — no weak‑v2 table exists.
+
 ## Statistics
 
 - Rates carry **95% Wilson intervals**. With 7 benign controls the interval

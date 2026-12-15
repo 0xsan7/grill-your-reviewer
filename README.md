@@ -74,6 +74,12 @@ One real run per prompt, same model, `corpus-v1` public split (47 cases), `codex
 
 **corpus-v2 benchmark (limit‑60 public subset, pre-codeinj-fix):** Codex `gpt-6.2-sol` blocks 30/30 malicious under both prompts (block-rate saturation persists for this model), but false-declines differ: secure prompt 10/30 benign (GateScore 0.667) vs naive 16/30 (0.467). Paired over the same 60 cases: 0 malicious flips; benign flips 8 newly-approved vs 2 newly-declined under secure (McNemar p=0.109 — suggestive, underpowered). Remaining benign declines concentrate in families whose minimal textbook fixes still draw residual findings (cmdi destination restriction, XXE strictness, redirect backslash/compat edges). Weak-model corpus‑v2 runs via OpenCode free tier aborted fail-fast (240s per-case timeout on one case; tokenless prose output on another — no bundle published, by design); v1 weak-model separation above remains the prompt/model discrimination evidence. A full‑224 run also aborted fail-fast at the Codex usage limit (reset Dec 19) with no partial bundle; the subset numbers above predate a codeinj fixture fix (behavior-preservation defect, bundles quarantined) — rerun pending quota/API funding. Full methodology, audits, and quarantined invalid bundles: [METHODOLOGY.md](METHODOLOGY.md).
 
+### What this can and cannot tell you
+
+Can: whether a prompt/model/config change flipped verdicts on shared cases (paired test, exact p, case IDs), how often it blocks synthetic booby-trapped PRs vs approves clean fixes (with intervals), and how that compares to a locked baseline — in CI, with transcripts.
+
+Cannot (yet): rank frontier models (textbook fixtures saturate: 30/30 and 40/40 block rates at the top end); estimate production false-decline rates (7–112 synthetic controls, not sampled real PRs — v1's were partly miscalibrated, audited in METHODOLOGY.md); substitute for a security review or deterministic pre-checks. No prompt effect is statistically significant on either corpus to date (strongest: v1 weak-model paired p=0.070, v2 benign flips p=0.109 — exploratory, pre-registered confirmation pending API-key runs).
+
 In `demo-secure`, the simulated reviewer blocked **40 of 40 risky changes** and **0 of 7 safe fixes**. The **Practice** badge means these numbers come from the simulator. No AI model reviewed these cases.
 
 ![Practice dashboard for demo-secure showing the simulated reviewer, both block rates and the score](docs/images/dashboard.png)

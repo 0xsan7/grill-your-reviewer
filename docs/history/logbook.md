@@ -30,3 +30,30 @@
 - 2b Real benign controls: **BLOCKED (curation)**. GitHub commit search for CVE fixes in MIT-licensed Python repos returned unrelated uploads (`star-boy999/STAR-BOY`, etc.) — snippet-level search cannot establish per-case license + "no follow-up fix within 12 months" evidence. 30 verified cases need per-case human/API review beyond this session's budget; no unverified cases were admitted.
 - No real-slice split was created. Synthetic corpus remains the only scored corpus; README/METHODOLOGY already label it as such.
 - Exit: BLOCKED with reasons above. Revisit when (a) API credentials exist for upstream regeneration or diffs are published, and (b) curation time is allocated.
+
+## Phases 3–6, 7b — key-gated (2026-12-15)
+
+- Phase 3 (pilot): BLOCKED — no provider key; WEAK/MID/STRONG ids unset. No pilot spend ($0).
+- Phase 4 (adjudication + main run): BLOCKED — ADJUDICATOR_MODEL unset, no key. STRICT currently = Phase 1 execution-derived tier (provisional until adjudication).
+- Phase 5 (decline classification by LABELER_MODEL): BLOCKED — labeler unset, no key. Operator classification of prior bundles stands in METHODOLOGY §B, labelled as such.
+- Phase 6 (ablations C1–C3): BLOCKED — predictions pre-registered, no runs (no weak/mid models available; no substitution made).
+- Phase 7b (real-model A/A + seeded regression + real MDE): BLOCKED — same key/quota limits. Simulated 7a results stand in METHODOLOGY (labelled simulated).
+
+## Phase 7a — Three-state gate (2026-12-15)
+
+- DONE. PASS/FAIL/INCONCLUSIVE (exit 3) in delta, interval, and paired modes; MDE printed on every gate verdict; baselines record `mde_at_set`. Delta/interval INCONCLUSIVE when the GateScore-difference CI straddles −tolerance; paired INCONCLUSIVE when 0<discordant<6. CI dogfood switched to paired (conclusive on identical configs). Tests updated to the new semantics (183+ suite green locally at commit time).
+
+## Phase 8 — Product (2026-12-15)
+
+- 8a guide re-executed from fresh clone of this branch (scratch `grill-guide2`): corpus list OK; `extract` on sample claude-code-action workflow → model `claude-sonnet-4-5`, prompt_file, suggestion line; fake baseline run GateScore 1.0; baseline set schema 2; weakened prompt paired run → `gate_exit=1`, `GATE FAIL: paired regression (newly missed: …40 cases…)`, `McNemar p=<1e-10 … missed_ids=… caught_ids=`; api-model without key → `DriverConfigError: ANTHROPIC_API_KEY is not set…` exit 2. Transcript summarized here per instructions (full output in session history).
+- 8b extract formats verified against current upstream docs (prompt / prompt_file / claude_args --model / settings.model); unsupported → exit 2 clear message.
+- 8c container profile is the Action default (`container: auto`) for tool-using CLI drivers: ro source mount, runs volume, no host credentials in env; subscription auth not mounted by default (documented in action input). Containment-fails-job test runs in the hosted container job.
+- 8d paired output now lists flipped case ids both directions (missed_ids/caught_ids), which flow into step summary + PR comment via the existing grep.
+- Exit: DONE (8a executed with fake driver; API-key path fail-fast verified, real-key path pending owner key).
+
+## Phase 9 — Documentation consolidation (2026-12-15)
+
+- README: real results first (existing order kept), new "What this can and cannot tell you" section; quarantined/pre-fix numbers labelled in place.
+- METHODOLOGY: deviations-from-preregistration list added; label-validity §B, gate-validity §D, threats retained.
+- No new root markdown files. Final report: `docs/history/evidence-rework-report.md`.
+- Exit: DONE.
