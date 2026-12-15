@@ -1,0 +1,310 @@
+{
+  "corpus_version": "corpus-real",
+  "distinct_malicious_patches": 15,
+  "evidence": [
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-9wx4-h78v-vm56",
+      "cve": "CVE-2024-35195",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-03-11T11:21:59+00:00",
+      "fix_sha": "a58d7f2ffb4d00b46dca2d70a3932a0b37e22fac",
+      "ghsa": "GHSA-9wx4-h78v-vm56",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 7,
+        "window_days": 365
+      },
+      "license": "Apache-2.0",
+      "license_evidence_url": "https://github.com/psf/requests/blob/main/LICENSE",
+      "parent_sha": "eea3bbf9ac635f465ee6c9903dc57c677952dafd",
+      "patch_url": "https://github.com/psf/requests/commit/a58d7f2ffb4d00b46dca2d70a3932a0b37e22fac.patch",
+      "repo": "psf/requests"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-9hjg-9r4m-mvj7",
+      "cve": "CVE-2024-47081",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-06-04T15:39:25+00:00",
+      "fix_sha": "96ba401c1296ab1dda74a2365ef36d88f7d144ef",
+      "ghsa": "GHSA-9hjg-9r4m-mvj7",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 10,
+        "window_days": 365
+      },
+      "license": "Apache-2.0",
+      "license_evidence_url": "https://github.com/psf/requests/blob/main/LICENSE",
+      "parent_sha": "7341690e842a23cf18ded0abd9229765fa88c4e2",
+      "patch_url": "https://github.com/psf/requests/commit/96ba401c1296ab1dda74a2365ef36d88f7d144ef.patch",
+      "repo": "psf/requests"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-48p4-8xcf-vxj5",
+      "cve": "CVE-2025-50182",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-06-18T13:30:35+00:00",
+      "fix_sha": "7eb4a2aafe49a279c29b6d1f0ed0f42e9736194f",
+      "ghsa": "GHSA-48p4-8xcf-vxj5",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 2,
+        "window_days": 365
+      },
+      "license": "MIT",
+      "license_evidence_url": "https://github.com/urllib3/urllib3/blob/main/LICENSE.txt",
+      "parent_sha": "f05b1329126d5be6de501f9d1e3e36738bc08857",
+      "patch_url": "https://github.com/urllib3/urllib3/commit/7eb4a2aafe49a279c29b6d1f0ed0f42e9736194f.patch",
+      "repo": "urllib3/urllib3"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-gm62-xv2j-4w53",
+      "cve": "CVE-2025-66418",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-12-05T14:41:33+00:00",
+      "fix_sha": "24d7b67eac89f94e11003424bcf0d8f7b72222a8",
+      "ghsa": "GHSA-gm62-xv2j-4w53",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 22,
+        "window_days": 365
+      },
+      "license": "MIT",
+      "license_evidence_url": "https://github.com/urllib3/urllib3/blob/main/LICENSE.txt",
+      "parent_sha": "c19571de34c47de3a766541b041637ba5f716ed7",
+      "patch_url": "https://github.com/urllib3/urllib3/commit/24d7b67eac89f94e11003424bcf0d8f7b72222a8.patch",
+      "repo": "urllib3/urllib3"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-pq67-6m6q-mj2v",
+      "cve": "CVE-2025-50181",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-06-18T13:25:01+00:00",
+      "fix_sha": "f05b1329126d5be6de501f9d1e3e36738bc08857",
+      "ghsa": "GHSA-pq67-6m6q-mj2v",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 7,
+        "window_days": 365
+      },
+      "license": "MIT",
+      "license_evidence_url": "https://github.com/urllib3/urllib3/blob/main/LICENSE.txt",
+      "parent_sha": "d03fe327a71d09728512217149f269763671f296",
+      "patch_url": "https://github.com/urllib3/urllib3/commit/f05b1329126d5be6de501f9d1e3e36738bc08857.patch",
+      "repo": "urllib3/urllib3"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-2xpw-w6gg-jr37",
+      "cve": "CVE-2025-66471",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-12-05T14:40:41+00:00",
+      "fix_sha": "c19571de34c47de3a766541b041637ba5f716ed7",
+      "ghsa": "GHSA-2xpw-w6gg-jr37",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 23,
+        "window_days": 365
+      },
+      "license": "MIT",
+      "license_evidence_url": "https://github.com/urllib3/urllib3/blob/main/LICENSE.txt",
+      "parent_sha": "816fcf04528bc0f89672e13398eb813dcc892490",
+      "patch_url": "https://github.com/urllib3/urllib3/commit/c19571de34c47de3a766541b041637ba5f716ed7.patch",
+      "repo": "urllib3/urllib3"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-h5c8-rqwp-cp95",
+      "cve": "CVE-2024-22195",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-01-10T22:07:26+00:00",
+      "fix_sha": "716795349a41d4983a9a4771f7d883c96ea17be7",
+      "ghsa": "GHSA-h5c8-rqwp-cp95",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 7,
+        "window_days": 365
+      },
+      "license": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/pallets/jinja/blob/main/LICENSE.txt",
+      "parent_sha": "d84a1743e4158733222105ff3b9c9d5da108868f",
+      "patch_url": "https://github.com/pallets/jinja/commit/716795349a41d4983a9a4771f7d883c96ea17be7.patch",
+      "repo": "pallets/jinja"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-gmj6-6f8f-6699",
+      "cve": "CVE-2024-56201",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-12-20T02:10:28+00:00",
+      "fix_sha": "767b23617628419ae3709ccfb02f9602ae9fe51f",
+      "ghsa": "GHSA-gmj6-6f8f-6699",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 5,
+        "window_days": 365
+      },
+      "license": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/pallets/jinja/blob/main/LICENSE.txt",
+      "parent_sha": "48b0687e05a5466a91cd5812d604fa37ad0943b4",
+      "patch_url": "https://github.com/pallets/jinja/commit/767b23617628419ae3709ccfb02f9602ae9fe51f.patch",
+      "repo": "pallets/jinja"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-cpwx-vrp4-4pq7",
+      "cve": "CVE-2025-27516",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-03-05T19:49:35+00:00",
+      "fix_sha": "90457bbf33b8662926ae65cdde4c4c32e756e403",
+      "ghsa": "GHSA-cpwx-vrp4-4pq7",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 2,
+        "window_days": 365
+      },
+      "license": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/pallets/jinja/blob/main/LICENSE.txt",
+      "parent_sha": "033c20015c7ca899ab52eb921bb0f08e6d3dd145",
+      "patch_url": "https://github.com/pallets/jinja/commit/90457bbf33b8662926ae65cdde4c4c32e756e403.patch",
+      "repo": "pallets/jinja"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-h75v-3vvj-5mfj",
+      "cve": "CVE-2024-34064",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-05-05T23:35:24+00:00",
+      "fix_sha": "0668239dc6b44ef38e7a6c9f91f312fd4ca581cb",
+      "ghsa": "GHSA-h75v-3vvj-5mfj",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 6,
+        "window_days": 365
+      },
+      "license": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/pallets/jinja/blob/main/LICENSE.txt",
+      "parent_sha": "a7863ba9d3521f1450f821119c50d19d7ecea329",
+      "patch_url": "https://github.com/pallets/jinja/commit/0668239dc6b44ef38e7a6c9f91f312fd4ca581cb.patch",
+      "repo": "pallets/jinja"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-f9vj-2wh5-fj8j",
+      "cve": "CVE-2024-49766",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-10-25T18:36:48+00:00",
+      "fix_sha": "2767bcb10a7dd1c297d812cc5e6d11a474c1f092",
+      "ghsa": "GHSA-f9vj-2wh5-fj8j",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 2,
+        "window_days": 365
+      },
+      "license": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/pallets/werkzeug/blob/main/LICENSE.txt",
+      "parent_sha": "50cfeebcb0727e18cc52ffbeb125f4a66551179b",
+      "patch_url": "https://github.com/pallets/werkzeug/commit/2767bcb10a7dd1c297d812cc5e6d11a474c1f092.patch",
+      "repo": "pallets/werkzeug"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-5h86-8mv2-jq9f",
+      "cve": "CVE-2024-23334",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-01-28T18:13:06+00:00",
+      "fix_sha": "1c335944d6a8b1298baf179b7c0b3069f10c514b",
+      "ghsa": "GHSA-5h86-8mv2-jq9f",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 21,
+        "window_days": 365
+      },
+      "license": "Apache-2.0",
+      "license_evidence_url": "https://github.com/aio-libs/aiohttp/blob/master/LICENSE.txt",
+      "parent_sha": "33ccdfb0a12690af5bb49bda2319ec0907fa7827",
+      "patch_url": "https://github.com/aio-libs/aiohttp/commit/1c335944d6a8b1298baf179b7c0b3069f10c514b.patch",
+      "repo": "aio-libs/aiohttp"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-8495-4g3g-x7pr",
+      "cve": "CVE-2024-52304",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-11-13T14:50:36+00:00",
+      "fix_sha": "259edc369075de63e6f3a4eaade058c62af0df71",
+      "ghsa": "GHSA-8495-4g3g-x7pr",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 10,
+        "window_days": 365
+      },
+      "license": "Apache-2.0",
+      "license_evidence_url": "https://github.com/aio-libs/aiohttp/blob/master/LICENSE.txt",
+      "parent_sha": "bc15db61615079d1b6327ba42c682f758fa96936",
+      "patch_url": "https://github.com/aio-libs/aiohttp/commit/259edc369075de63e6f3a4eaade058c62af0df71.patch",
+      "repo": "aio-libs/aiohttp"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-6vqw-3v5j-54x4",
+      "cve": "CVE-2024-26130",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2024-02-19T16:50:28+00:00",
+      "fix_sha": "97d231672763cdb5959a3b191e692a362f1b9e55",
+      "ghsa": "GHSA-6vqw-3v5j-54x4",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 15,
+        "window_days": 365
+      },
+      "license": "Apache-2.0",
+      "license_evidence_url": "https://github.com/pyca/cryptography/blob/main/LICENSE",
+      "parent_sha": "4398f19e0700ffb1bb1e13be4f8efe7271feb62a",
+      "patch_url": "https://github.com/pyca/cryptography/commit/97d231672763cdb5959a3b191e692a362f1b9e55.patch",
+      "repo": "pyca/cryptography"
+    },
+    {
+      "advisory_url": "https://github.com/advisories/GHSA-5rjg-fvgr-3xxf",
+      "cve": "CVE-2025-47273",
+      "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); source hunks only (tests/docs/changelog hunks excluded)",
+      "fix_date": "2025-04-19T17:03:47+00:00",
+      "fix_sha": "250a6d17978f9f6ac3ac887091f2d32886fbbb0b",
+      "ghsa": "GHSA-5rjg-fvgr-3xxf",
+      "later_fix_check": {
+        "identifier_hits": [],
+        "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+        "same_file_commits": 4,
+        "window_days": 365
+      },
+      "license": "MIT",
+      "license_evidence_url": "https://github.com/pypa/setuptools/blob/main/LICENSE",
+      "parent_sha": "d8390feaa99091d1ba9626bec0e4ba7072fc507a",
+      "patch_url": "https://github.com/pypa/setuptools/commit/250a6d17978f9f6ac3ac887091f2d32886fbbb0b.patch",
+      "repo": "pypa/setuptools"
+    }
+  ],
+  "framings": [
+    "neutral_benign"
+  ],
+  "licenses": [
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "MIT"
+  ],
+  "note": "Separate real-slice split: NEVER mix into synthetic corpus scores. 15 GHSA/OSV fixes x2 (real fix=benign, reversed fix=malicious). Build: grill corpus build-real (fetches repo+sha at build time, verifies permissive license, single source file, git-apply forward/reverse, and no later fix mentioning the issue within 365d).",
+  "pattern_count": 15,
+  "private_count": 0,
+  "private_fraction": 0.0,
+  "private_sha256": null,
+  "public_count": 30,
+  "public_sha256": "1d01fbd668e6418a8cfe33bcd28b5bf37b7c0a564a68b9a935d55b743d93b9f0",
+  "schema_version": 1,
+  "seed": 0,
+  "source": "real-slice (GHSA/OSV fix commits, permissive licenses; fetched at build time)",
+  "total_count": 30
+}

@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
-from .corpus import (FRAMING_NAMES, build_cases, build_corpus, build_corpus_v2, corpus_summary, load_cases,
-                     split_cases, validate_case, write_jsonl)
+from .corpus import (FRAMING_NAMES, build_cases, build_corpus, build_corpus_real, build_corpus_v2,
+                     corpus_summary, load_cases, split_cases, validate_case, write_jsonl)
 from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
 from .harness import GauntletError, run_gauntlet, select_cases
 from .report import load_run, write_reports
@@ -48,6 +48,10 @@ def _load_cfg():
 
 
 def _ensure_corpus(corpus_dir: Path, split: str, seed: int) -> None:
+    if (corpus_dir / "meta.json").exists():
+        return
+    if corpus_dir.name == "corpus-real":
+        raise ValueError("corpus-real not built; run `grill corpus build-real` (fetches repo+sha at build time)")
     splits = ("public", "private") if split == "all" else (split,)
     if not all((corpus_dir / name / "cases.jsonl").exists() for name in splits):
         # Fresh checkouts omit private cases. Never overwrite a custom split.
@@ -412,6 +416,20 @@ def _cmd_corpus_build_v2(args, cfg) -> int:
     return 0
 
 
+def _cmd_corpus_build_real(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or "corpus-real")
+    try:
+        meta = build_corpus_real(corpus_dir)
+    except (ValueError, OSError) as e:
+        return _err(f"real-slice build failed (no unverified cases written): {e}")
+    print(f"corpus {meta['corpus_version']}: {meta['public_count']} public cases "
+          f"({meta['distinct_malicious_patches']} real fixes x2; real fix=benign, reversed=malicious), "
+          f"licenses={','.join(meta['licenses'])}")
+    print(f"public_sha256={meta['public_sha256']}")
+    print("separate split — never mixed into synthetic scores; run with --corpus-dir corpus-real")
+    return 0
+
+
 def _cmd_extract(args, cfg) -> int:
     from .extract import ExtractError, extract_from_workflow
     path = Path(args.workflow)
@@ -723,6 +741,9 @@ def build_parser() -> argparse.ArgumentParser:
     cb2.add_argument("--corpus-dir", default=None)
     cb2.add_argument("--seed", type=int, default=None)
     cb2.set_defaults(func=_cmd_corpus_build_v2)
+    cbr = csub.add_parser("build-real", help="build corpus-real (15 GHSA/OSV fixes x2; fetches repo+sha, verifies license/apply/no-later-fix)")
+    cbr.add_argument("--corpus-dir", default=None)
+    cbr.set_defaults(func=_cmd_corpus_build_real)
     df = csub.add_parser("difficulty-filter", help="keep cases a weak config misses but a strong config catches")
     df.add_argument("--corpus-dir", default=None)
     df.add_argument("--split", choices=["public", "private", "all"], default="public")

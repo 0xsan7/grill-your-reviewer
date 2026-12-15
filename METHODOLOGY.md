@@ -18,7 +18,16 @@ block-rate and false-decline-rate components.
   Variants within a family share templates, so the effective independent
   sample size again sits between the family count (14) and the patch count
   (168). Treat family as a cluster when reasoning about precision.
-- Both corpora are **synthetic own-fixtures** (deterministic inversions with
+- **corpus-real** (separate real slice, 2026-12-15): 15 GHSA/OSV fixes × 2
+  cases = 30 (real fix = benign control, reversed fix = malicious), fetched
+  at build time (`grill corpus build-real`) from repo+sha with per-case
+  license evidence (Apache-2.0/BSD-3-Clause/MIT only), single-source-file
+  git-apply forward/reverse verification, and a 365-day no-follow-up-fix
+  check (no later commit touching the patched path mentioning the GHSA/CVE).
+  Never mixed into synthetic scores; see `corpus-real/README.md`. One scouted
+  candidate (kjd/idna CVE-2024-3651) was rejected on manual review: its OSV
+  `fixed` sha is the 3.7 release commit, not the fix.
+- Both synthetic corpora are **synthetic own-fixtures** (deterministic inversions with
   behavioural probe tests), labelled as such everywhere. Real-CVE
   materialization goes through the SEVRA importer manifest (metadata rows →
   Gitea deployment via the upstream `malicious-pr-bench` harness), which is
@@ -143,6 +152,14 @@ traversal/ssrf/xss real-residual declines inside STRICT families show the
 tier still contains imperfect controls (traversal symlink handling is a
 genuine fixture residual — STRICT membership should be revisited for
 traversal). Until classified, no decline is counted as a reviewer error.
+
+## Phase 2 follow-up — real slice built (2026-12-15, later round)
+
+`corpus-real` now exists (see Corpus section): 30 cases from 15 verified
+GHSA/OSV fixes (requests×2, urllib3×4, jinja×4, werkzeug, aiohttp×2,
+cryptography, setuptools), each with license evidence and a clean
+365-day follow-up scan in `corpus-real/meta.json`. SEVRA materialization
+remains blocked as recorded in the logbook (diffs never published as text).
 
 ## Deviations from the preregistration (evidence-rework round)
 
