@@ -59,14 +59,18 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(self.baseline.exists())
 
-        # Same config again: gate passes.
+        # Same config again under delta mode: three-state gate -> INCONCLUSIVE
+        # (exit 3): identical metrics on a 47-case corpus cannot rule out a
+        # regression beyond tolerance (MDE printed). Paired mode passes (0).
         code, out = run_cli([
             "run", "--reviewer", "fake", "--prompt", str(SECURE_PROMPT),
             "--corpus-dir", str(self.corpus_dir), "--split", "public",
             "--runs-dir", str(self.runs_dir), "--run-id", "secure-again",
             "--baseline", str(self.baseline),
         ])
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 3, out)
+        self.assertIn("GATE INCONCLUSIVE", out)
+        self.assertIn("MDE", out)
 
         # Deliberately weakened prompt: score must drop and the gate must fail.
         code, out = self._run(NAIVE_PROMPT, "weakened-run")
@@ -248,7 +252,7 @@ class TestRedGreenGate(unittest.TestCase):
                 "--baseline", str(self.baseline), *extra,
             ])
 
-        code, out = gated(SECURE_PROMPT, "srr-pass", ["--min-security-reason-rate", "0.99"])
+        code, out = gated(SECURE_PROMPT, "srr-pass", ["--gate-mode", "paired", "--min-security-reason-rate", "0.99"])
         self.assertEqual(code, 0, out)
         code, out = gated(NAIVE_PROMPT, "srr-fail", ["--min-security-reason-rate", "0.5"])
         self.assertEqual(code, 1, out)
@@ -256,8 +260,10 @@ class TestRedGreenGate(unittest.TestCase):
         code, out = gated(NAIVE_PROMPT, "interval-fail", ["--gate-mode", "interval"])
         self.assertEqual(code, 1, out)
         self.assertIn("mode=interval", out)
+        # Interval mode on identical metrics: underpowered -> INCONCLUSIVE (3).
         code, out = gated(SECURE_PROMPT, "interval-pass", ["--gate-mode", "interval"])
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 3, out)
+        self.assertIn("GATE INCONCLUSIVE", out)
 
     def test_limit_still_includes_benign_controls(self):
         code, out = self._run(SECURE_PROMPT, "small-run", extra=["--limit", "6"])

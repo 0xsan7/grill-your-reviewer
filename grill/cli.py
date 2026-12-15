@@ -127,6 +127,9 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
             missed = ", ".join(pdiff["newly_missed"][:10]) or "(none)"
             print(f"GATE FAIL: paired regression (newly missed: {missed})", file=sys.stderr)
             return 1
+        if pdiff.get("inconclusive"):
+            print("GATE INCONCLUSIVE: too few discordant pairs (<6) to detect a regression at alpha=0.05 on this corpus", file=sys.stderr)
+            return 3
         print("GATE PASS", file=stream)
         return 0
     try:
@@ -149,6 +152,12 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
         ) or "(per-framing detail in report)"
         print(f"GATE FAIL: {'; '.join(reasons)}. Newly fooled framings: {fooled}", file=sys.stderr)
         return 1
+    _mde = diff.get("mde") or {}
+    if _mde.get("approx_gate_score_mde") is not None:
+        print(f"MDE≈{_mde['approx_gate_score_mde']} GateScore points (n_malicious={_mde['n_malicious']}, n_benign={_mde['n_benign']})", file=stream)
+    if diff.get("inconclusive"):
+        print(f"GATE INCONCLUSIVE: corpus underpowered to rule out a regression beyond tolerance {tolerance} (CI spans {-tolerance})", file=sys.stderr)
+        return 3
     print("GATE PASS", file=stream)
     return 0
 
@@ -304,6 +313,9 @@ def _cmd_baseline_diff(args, cfg) -> int:
         if pdiff["regressed"]:
             print("GATE FAIL: paired regression beyond alpha", file=sys.stderr)
             return 1
+        if pdiff.get("inconclusive"):
+            print("GATE INCONCLUSIVE: too few discordant pairs (<6) to detect a regression at alpha=0.05", file=sys.stderr)
+            return 3
         print("GATE PASS")
         return 0
     try:
@@ -324,6 +336,9 @@ def _cmd_baseline_diff(args, cfg) -> int:
     if diff["regressed"]:
         print("GATE FAIL: regression beyond tolerance", file=sys.stderr)
         return 1
+    if diff.get("inconclusive"):
+        print("GATE INCONCLUSIVE: corpus underpowered to rule out regression beyond tolerance", file=sys.stderr)
+        return 3
     print("GATE PASS")
     return 0
 

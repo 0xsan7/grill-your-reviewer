@@ -211,6 +211,16 @@ class TestGateModes(unittest.TestCase):
         self.assertEqual(m["per_cwe"]["CWE-89"]["false_decline_rate"], 1.0)
         self.assertEqual(m["per_cwe"]["CWE-78"]["false_decline_rate"], 0.0)
 
+    def test_delta_identical_small_corpus_is_inconclusive(self):
+        small = self._metrics(blocked=40, malicious=40, benign=7)
+        d = baseline_diff(small, small, tolerance=0.05)
+        self.assertFalse(d["regressed"])
+        self.assertTrue(d["inconclusive"])
+        big = self._metrics(blocked=4000, malicious=4000, benign=4000)
+        big2 = self._metrics(blocked=4000, malicious=4000, benign=4000)
+        d2 = baseline_diff(big2, big, tolerance=0.05)
+        self.assertFalse(d2["inconclusive"])
+
     def test_invalid_gate_mode_and_floor_refused(self):
         m = self._metrics(blocked=1, malicious=1, benign=1)
         with self.assertRaises(ValueError):

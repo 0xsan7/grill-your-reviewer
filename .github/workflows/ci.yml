@@ -55,6 +55,7 @@ jobs:
           reviewer: fake
           prompt: prompts/secure.md
           baseline: grill-baseline.json
+          gate-mode: paired
 
   grill-gate-negative:
     name: grill gate (weakened prompt must fail with a scored regression)

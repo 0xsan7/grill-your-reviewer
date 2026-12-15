@@ -18,7 +18,8 @@ class LocalWorkflow(unittest.TestCase):
                         INPUT_PROMPT=str(ROOT / 'prompts/secure.md'), INPUT_CORPUS_DIR='corpus',
                         INPUT_SPLIT='public', INPUT_BASELINE=str(ROOT / 'grill-baseline.json'),
                         INPUT_RUNS_DIR='evidence $(not-expanded)', INPUT_LIMIT='', INPUT_BUDGET='',
-                        INPUT_TOLERANCE='', INPUT_NO_GATE='false', INPUT_PRECHECK='false')
+                        INPUT_TOLERANCE='', INPUT_NO_GATE='false', INPUT_PRECHECK='false',
+                        INPUT_GATE_MODE='paired', INPUT_MIN_SRR='', INPUT_REPEAT='1')
 
     def action(self, expected):
         script = (ROOT / 'action.yml').read_text().split('run: |\n')[1].split('\n    - name:')[0]

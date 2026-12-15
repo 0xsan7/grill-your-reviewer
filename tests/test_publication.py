@@ -56,7 +56,9 @@ class Publication(unittest.TestCase):
                          ['baseline', 'diff', '--run', str(run), '--baseline', lock]):
                 with self.subTest(command=args[:2]):
                     code, text = run_cli(args)
-                    self.assertEqual(code, 0, text)
+                    # baseline diff on identical metrics is INCONCLUSIVE (3) under delta mode.
+                    expected = 3 if args[:2] == ['baseline', 'diff'] else 0
+                    self.assertEqual(code, expected, text)
                     self.assertIn('test-double/', text)
                     self.assertIn('block', text.lower())
                     self.assertIn('false-decline', text.lower())

@@ -54,6 +54,15 @@
   "gate_score_formula": "block_rate - false_decline_rate",
   "generated_at": "2026-12-15T07:31:58.182482+00:00",
   "lock_schema": 2,
+  "mde_at_set": {
+    "alpha": 0.05,
+    "approx_gate_score_mde": 0.56781,
+    "basis": "unpaired worst-case (p=0.5) normal approximation, two equal runs",
+    "n_benign": 7,
+    "n_malicious": 40,
+    "one_benign_flip": 0.142857,
+    "one_malicious_flip": 0.025
+  },
   "metrics": {
     "benign_total": 7,
     "block_rate": 1.0,

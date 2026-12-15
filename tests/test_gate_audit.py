@@ -157,7 +157,8 @@ class Audit(unittest.TestCase):
         lock = self.root / "lock"
         self.assertEqual(self.invoke("baseline", "set", "--run", path, "--baseline", lock)[0], 0)
         diff = ("baseline", "diff", "--run", path, "--baseline", lock)
-        self.assertEqual(self.invoke(*diff)[0], 0)
+        # Identical metrics under delta mode: inconclusive (exit 3), not a pass.
+        self.assertEqual(self.invoke(*diff)[0], 3)
         baseline = json.loads(lock.read_text())
         for key, value in [("split", "private"), ("corpus_version", "other"), ("gate_score_formula", "other"),
                            ("metrics", dict(baseline["metrics"], gate_score=None)), ("metrics", {})]:
@@ -203,7 +204,7 @@ class Audit(unittest.TestCase):
         self.assertEqual(self.invoke("baseline", "set", "--run", self.runs / "demo-secure", "--baseline", lock)[0], 0)
         out = io.StringIO()
         with patch.object(cli, "_load_cfg", return_value={}), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(cli.main([str(a) for a in args + ["--baseline", lock]]), 0)
+            self.assertEqual(cli.main([str(a) for a in args + ["--baseline", lock, "--gate-mode", "paired"]]), 0)
         self.assertTrue(out.getvalue().rstrip().endswith("}"))
         self.assertEqual(json.loads(out.getvalue())["metrics"]["gate_score"], 1)
 
