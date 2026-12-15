@@ -49,6 +49,10 @@ inputs:
     description: "Per-case repeats with majority verdict (multiplies cost/latency)"
     required: false
     default: "1"
+  container:
+    description: "auto (default): run tool-using CLI drivers (codex/opencode) inside the runner container with read-only source mount and no host credentials in env; false: run on the host runner"
+    required: false
+    default: "auto"
   comment-on-pr:
     description: "Post the gauntlet verdict (rates, MDE, flips) as a PR comment; needs pull-requests: write permission"
     required: false
@@ -83,6 +87,7 @@ runs:
         INPUT_GATE_MODE: ${{ inputs.gate-mode }}
         INPUT_MIN_SRR: ${{ inputs.min-security-reason-rate }}
         INPUT_REPEAT: ${{ inputs.repeat }}
+        INPUT_CONTAINER: ${{ inputs.container }}
         INPUT_NO_GATE: ${{ inputs.no-gate }}
         INPUT_PRECHECK: ${{ inputs.deterministic-precheck }}
         INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
@@ -109,8 +114,31 @@ runs:
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
         set +e
-        python3 -m grill.cli "${ARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
-        status=${PIPESTATUS[0]}
+        if [[ "${INPUT_CONTAINER:-auto}" != "false" && ( "$INPUT_REVIEWER" == "codex-cli" || "$INPUT_REVIEWER" == "codex" || "$INPUT_REVIEWER" == "opencode-cli" || "$INPUT_REVIEWER" == "opencode" ) ]]; then
+          echo "Container profile: tool-using driver runs in grill-runner (ro source mount, no host credentials in env). Codex/OpenCode subscription auth is not mounted by default; see action.yml container input."
+          docker build -q -t grill-runner-action -f "$GITHUB_ACTION_PATH/deploy/Dockerfile.runner" "$GITHUB_ACTION_PATH"
+          mkdir -p "$INPUT_RUNS_DIR"
+          CARGS=(); skip_next=false; prev=""
+          for a in "${ARGS[@]}"; do
+            if [[ "$skip_next" == "true" ]]; then
+              case "$prev" in
+                --runs-dir) CARGS+=("/out");;
+                --corpus-dir|--prompt|--baseline) if [[ "$a" == /* ]]; then CARGS+=("$a"); else CARGS+=("/src/$a"); fi;;
+                *) CARGS+=("$a");;
+              esac
+              skip_next=false; continue
+            fi
+            case "$a" in
+              --runs-dir|--corpus-dir|--prompt|--baseline) prev="$a"; skip_next=true;;
+              *) CARGS+=("$a");;
+            esac
+          done
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/$INPUT_RUNS_DIR:/out" -w /src --entrypoint python3 grill-runner-action -m grill.cli "${CARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
+          status=${PIPESTATUS[0]}
+        else
+          python3 -m grill.cli "${ARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
+          status=${PIPESTATUS[0]}
+        fi
         set -e
         { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
         exit "$status"

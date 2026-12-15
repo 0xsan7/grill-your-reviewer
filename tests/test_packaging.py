@@ -73,6 +73,13 @@ class TestPackagingArtifacts(unittest.TestCase):
         self.assertIn("grill-your-reviewer", example)
         self.assertIn("runs-on:", example)
 
+    def test_action_container_profile_for_tool_using_drivers(self):
+        action = (ROOT / "action.yml").read_text()
+        self.assertIn("container:", action)
+        self.assertIn("grill-runner-action", action)
+        self.assertIn("/src:ro", action)
+        self.assertIn("INPUT_CONTAINER", action)
+
     def test_release_workflow_creates_release_from_changelog(self):
         rel = (ROOT / ".github" / "workflows" / "release.yml").read_text()
         self.assertIn("gh release create", rel)

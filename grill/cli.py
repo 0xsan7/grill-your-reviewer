@@ -122,7 +122,8 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
             return _err(str(e))
         print(f"paired gate vs baseline ({baseline.get('config_label')}): paired={pdiff['paired_cases']} "
               f"newly_missed={pdiff['malicious_newly_missed']} newly_caught={pdiff['malicious_newly_caught']} "
-              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])} (alpha={pdiff['alpha']})", file=stream)
+              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])} (alpha={pdiff['alpha']}) "
+              f"missed_ids={','.join(pdiff['newly_missed'][:10])} caught_ids={','.join(pdiff['newly_caught'][:10])}", file=stream)
         if pdiff["regressed"]:
             missed = ", ".join(pdiff["newly_missed"][:10]) or "(none)"
             print(f"GATE FAIL: paired regression (newly missed: {missed})", file=sys.stderr)
