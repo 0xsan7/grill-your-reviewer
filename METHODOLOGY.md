@@ -91,8 +91,11 @@ variants; per-CWE cells in a 60-case subset are 1–5 cases and say little alone
 Weak-model (OpenCode free) v2 attempts aborted fail-fast with
 `DriverError: opencode timed out after 240s on case …` (secure) and
 `DriverError: opencode output contained no verdict token; refusing to guess
-from unstructured output: …` (naive) — no bundle published. Weak-vs-strong
-discrimination evidence therefore remains the corpus-v1 table above.
+from unstructured output: …` (naive), and a retry aborted identically
+(tokenless prose analysis, exit 2) — no bundle published on any attempt.
+Weak-vs-strong discrimination evidence therefore remains the corpus-v1
+table above; a weak-model v2 table needs a provider whose agent emits
+parseable verdicts within timeout (or an API key).
 
 ## Statistics
 
