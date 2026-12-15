@@ -4,6 +4,8 @@ All notable changes. Scores are comparable only within a corpus version — see 
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-15
+
 ### Added
 - Execution-verified benign controls: attack-input suite over every corpus-v2 fixed fixture (156 Python instances + JS static check).
 - Containment hardening: provider secrets scrubbed from CLI-driver child environments; harness records stray writes outside case workspaces (`containment_violations` in every summary).

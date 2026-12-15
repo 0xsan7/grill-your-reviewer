@@ -96,6 +96,12 @@ from unstructured output: …` (naive), and a retry aborted identically
 Weak-vs-strong discrimination evidence therefore remains the corpus-v1
 table above; a weak-model v2 table needs a provider whose agent emits
 parseable verdicts within timeout (or an API key).
+**Full-224 attempt (2026-12-15):** the secure-prompt full-public run aborted
+fail-fast at the Codex subscription usage limit
+(`ERROR: You've hit your usage limit … try again at Dec 19th, 2026 11:06 AM`),
+publishing no partial bundle. The limit-60 stratified subset above
+(selection digest in each bundle) remains the citable corpus-v2 evidence
+until quota or an API key funds the full run.
 
 ## Statistics
 
