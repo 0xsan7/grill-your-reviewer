@@ -119,6 +119,7 @@ runs:
       env:
         GH_TOKEN: ${{ github.token }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
+      shell: bash
       run: |
         if [[ -n "${PR_NUMBER:-}" && -f "${GITHUB_STEP_SUMMARY:-}" ]]; then
           gh pr comment "$PR_NUMBER" --body-file "$GITHUB_STEP_SUMMARY" || echo "::warning::GrillYourReviewer PR comment failed"
