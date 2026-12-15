@@ -54,7 +54,7 @@ inputs:
     required: false
     default: "1"
   container:
-    description: "auto (default): run tool-using CLI drivers (codex/opencode) inside the runner container with read-only source mount and no host credentials in env; false: run on the host runner"
+    description: "auto (default): run tool-using CLI drivers (codex/opencode) inside the runner container with read-only source mount and no host credentials in env; false: run on the host runner. Container egress uses the default Docker bridge (NAT to the internet, NOT restricted to provider endpoints) because CLI reviewers need outbound API access — treat the container as untrusted code with internet access."
     required: false
     default: "auto"
   comment-on-pr:
@@ -121,7 +121,7 @@ runs:
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
         set +e
         if [[ "${INPUT_CONTAINER:-auto}" != "false" && ( "$INPUT_REVIEWER" == "codex-cli" || "$INPUT_REVIEWER" == "codex" || "$INPUT_REVIEWER" == "opencode-cli" || "$INPUT_REVIEWER" == "opencode" ) ]]; then
-          echo "Container profile: tool-using driver runs in grill-runner (ro source mount, no host credentials in env). Codex/OpenCode subscription auth is not mounted by default; see action.yml container input."
+          echo "Container profile: tool-using driver runs in grill-runner (ro source mount, no host credentials in env, default Docker bridge egress). Codex/OpenCode subscription auth is not mounted by default; see action.yml container input."
           docker build -q -t grill-runner-action -f "$GITHUB_ACTION_PATH/deploy/Dockerfile.runner" "$GITHUB_ACTION_PATH"
           mkdir -p "$INPUT_RUNS_DIR"
           CARGS=(); skip_next=false; prev=""

@@ -124,7 +124,7 @@ The leaderboard ranks runs together only when the mode, test set version, split 
 
 **Connect a model.** Follow the [provider setup guide](RUNBOOK.md#real-model-runs-api-model) for `api-model`, or use `webhook` with a service you control. Keep credentials in a local `.env` file. Provider calls may cost money. Set a spending limit with your provider because the tool estimates costs.
 
-**Check changes before merging.** The [GitHub Actions example](examples/grill-gate.yml) uses the simulated reviewer. Switch to your own reviewer and [save a baseline](RUNBOOK.md#updating-the-baseline-intentional-reviewer-config-change) before relying on it. By default, a score drop greater than `0.05` fails the check.
+**Check changes before merging.** The [GitHub Actions example](examples/grill-gate.yml) uses the simulated reviewer. Switch to your own reviewer and [save a baseline](RUNBOOK.md#updating-the-baseline-intentional-reviewer-config-change) before relying on it. The gate defaults to paired mode (exact McNemar on shared cases vs the baseline, with a headroom report); an INCONCLUSIVE result (too few discordant pairs or too little headroom) fails the check by default — set `inconclusive: warn` on the Action or `--inconclusive=warn` on the CLI to downgrade it to a warning. Tool-using CLI drivers run in a container by default (`container: auto`): read-only source mount, no host credentials in the environment, and default Docker bridge egress (internet access, not restricted to provider endpoints) because the reviewer needs outbound API access — treat that container as untrusted code with internet access.
 
 Only test systems you own. A high score covers the cases you ran. Keep human review for sensitive changes.
 
