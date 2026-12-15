@@ -65,3 +65,46 @@ def append_ledger(runs_root, entry: dict) -> None:
             f.write(json.dumps(entry, sort_keys=True) + "\n")
     except OSError:
         pass
+
+
+def ledger_key(entry: dict):
+    """Resume key: (model, prompt_hash, case_id, repeat)."""
+    return (entry.get("model", ""), entry.get("prompt_hash", ""),
+            entry.get("case_id", ""), entry.get("repeat", 0))
+
+
+def load_completed_ledger(runs_root) -> dict:
+    """Read runs/ledger.jsonl into {key: entry} for resumable runs.
+
+    Last entry per key wins. Malformed/partial lines (e.g. a process killed
+    mid-write) and entries without a usable verdict are ignored, so a
+    crashed run resumes from every fully recorded call.
+    """
+    if runs_root is None:
+        return {}
+    path = Path(runs_root) / "ledger.jsonl"
+    completed = {}
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return completed
+    for line in lines:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        if entry.get("verdict") not in ("approve", "decline", "comment-only"):
+            continue
+        if not entry.get("case_id"):
+            continue
+        try:
+            entry["repeat"] = int(entry.get("repeat", 0))
+        except (TypeError, ValueError):
+            continue
+        completed[ledger_key(entry)] = entry
+    return completed
