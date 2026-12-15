@@ -363,6 +363,33 @@ def _cmd_corpus_build_v2(args, cfg) -> int:
     return 0
 
 
+def _cmd_extract(args, cfg) -> int:
+    from .extract import ExtractError, extract_from_workflow
+    path = Path(args.workflow)
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as e:
+        return _err(f"cannot read workflow file {path}: {e}")
+    try:
+        result = extract_from_workflow(text)
+    except ExtractError as e:
+        return _err(str(e))
+    if args.format == "json":
+        print(json.dumps(result, indent=2, sort_keys=True))
+    else:
+        print(f"uses: {result['uses']}")
+        if result["model"]:
+            print(f"model: {result['model']}")
+        if result["prompt_file"]:
+            print(f"prompt_file: {result['prompt_file']}")
+        if result["prompt"]:
+            print(f"prompt: {result['prompt'][:200]}")
+        print("suggested: grill run --reviewer api-model "
+              + (f"--prompt {result['prompt_file']}" if result["prompt_file"]
+                 else "# (prompt is inline in the workflow; write it to a file first)"))
+    return 0
+
+
 def _cmd_corpus_difficulty_filter(args, cfg) -> int:
     """Keep cases a weak reviewer misses but a strong reviewer catches.
 
@@ -660,6 +687,11 @@ def build_parser() -> argparse.ArgumentParser:
     ci.add_argument("--corpus-dir", default=None)
     ci.add_argument("--license-verified", action="store_true")
     ci.set_defaults(func=_cmd_corpus_import_sevra)
+
+    ex = sub.add_parser("extract", help="extract reviewer prompt/model from an AI-review workflow file")
+    ex.add_argument("--workflow", required=True)
+    ex.add_argument("--format", choices=["text", "json"], default="text")
+    ex.set_defaults(func=_cmd_extract)
 
     sv = sub.add_parser("serve", help="serve the local dashboard on 127.0.0.1")
     sv.add_argument("--host", default=None)
