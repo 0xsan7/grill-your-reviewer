@@ -4,6 +4,8 @@ All notable changes. Scores are comparable only within a corpus version — see 
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-15
+
 ### Added
 - corpus-v2: 168 distinct malicious patches across 14 families (224 public cases, completed benign fixes), `grill corpus build-v2`, probe + git-apply inversion tests.
 - Paired gate mode (`--gate-mode paired`): McNemar exact test on discordant pairs over shared cases; baseline lock schema 2 stores per-case verdicts (schema-1 locks still load for delta/interval). Gate prints MDE (minimum detectable effect) for the current corpus size.

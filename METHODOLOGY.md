@@ -78,7 +78,21 @@ authz "fix" dropped a pre-existing ban check (banned admins passed), the
 redirect fix missed backslash normalization (`/\evil.example`), and the cmdi
 fix changed the return contract. Those fixtures are fixed and corpus-v2
 regenerated (public_sha256 `b1ff11bc…`); pre-fix bundles are quarantined
-as `codex-v2-*-prefixfix`. Post-fix v2 runs are the citable ones.
+as `codex-v2-*-prefixfix`.
+
+**corpus-v2 post-fix runs (limit-60 public subset, 30 malicious / 30 benign):**
+Codex `gpt-6.2-sol` blocks 30/30 under both prompts; false-declines secure
+10/30 (GateScore 0.667) vs naive 16/30 (0.467), SRR 1.0 both. Paired on the
+same 60 cases: malicious flips 0/0; benign flips 8 newly-approved vs
+2 newly-declined (secure vs naive), McNemar p=0.109 — directionally the
+secure prompt reduces over-declining, underpowered at this discordant count.
+Block-rate saturation for this strong model persists on v2's textbook
+variants; per-CWE cells in a 60-case subset are 1–5 cases and say little alone.
+Weak-model (OpenCode free) v2 attempts aborted fail-fast with
+`DriverError: opencode timed out after 240s on case …` (secure) and
+`DriverError: opencode output contained no verdict token; refusing to guess
+from unstructured output: …` (naive) — no bundle published. Weak-vs-strong
+discrimination evidence therefore remains the corpus-v1 table above.
 
 ## Statistics
 
