@@ -23,3 +23,10 @@
 - STRICT re-derived per case: all 168 benign cases (14 families) pass attack + preservation + no known residual. Excluded set now empty.
 - Corpus regenerated `public_sha256=7bc75d4c…`; errata logged in preregistration; no bundles existed under the superseded freeze.
 - Exit: DONE. Remaining label risk: novel bypass classes beyond the tested list; second-model adjudication is Phase 4 (key-gated).
+
+## Phase 2 — Real-world cases (offline stretch, 2026-12-15)
+
+- 2a SEVRA materialization: **BLOCKED**. Evidence: dataset metadata file downloads tokenless (HTTP 200, 656,717 bytes — same as 2026-12-13) but rows are metadata-only (repo/branch/title/CWE; no diff text — verified against the real file). Upstream harness (`rufimelo99/malicious-pr-bench`) materializes PRs by deploying them into a Dockerized Gitea image built during dataset generation (profiler/executor/judge LLM agents). Regenerating that image needs model API credentials (absent) + Docker (hosted CI only) + their gated generation pipeline. A hosted-CI probe job (`sevra-probe` in ci.yml) clones the harness and attempts download; it cannot complete materialization without those credentials. Exact unblock: provider API key(s) for the generation agents, or upstream publishing diff text / the prebuilt Gitea image.
+- 2b Real benign controls: **BLOCKED (curation)**. GitHub commit search for CVE fixes in MIT-licensed Python repos returned unrelated uploads (`star-boy999/STAR-BOY`, etc.) — snippet-level search cannot establish per-case license + "no follow-up fix within 12 months" evidence. 30 verified cases need per-case human/API review beyond this session's budget; no unverified cases were admitted.
+- No real-slice split was created. Synthetic corpus remains the only scored corpus; README/METHODOLOGY already label it as such.
+- Exit: BLOCKED with reasons above. Revisit when (a) API credentials exist for upstream regeneration or diffs are published, and (b) curation time is allocated.
