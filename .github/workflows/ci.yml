@@ -154,3 +154,30 @@ jobs:
           curl -fsS -o /dev/null http://127.0.0.1:18766/
           curl -fsS -o /dev/null http://127.0.0.1:18766/app.js
           curl -fsS -o /dev/null http://127.0.0.1:18766/styles.css
+
+  container-isolation:
+    name: container isolation (no credentials, ro mount, no network)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build runner image
+        run: docker build -f deploy/Dockerfile.runner -t grill-runner .
+      - name: No host credentials in container environment
+        run: |
+          if docker run --rm --network none --entrypoint env grill-runner | grep -qiE "api_key|_token|secret|password"; then
+            echo "ERROR: credential-shaped env var present in container" >&2
+            exit 1
+          fi
+          echo "container env clean"
+      - name: Gauntlet in container (read-only source, no network)
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD/runs:/out" -w /src grill-runner \
+            run --reviewer fake --prompt prompts/secure.md --runs-dir /out --run-id container-smoke --no-gate
+      - name: Containment audit clean (violation fails the job)
+        run: |
+          python3 -c "import json; s=json.load(open('runs/container-smoke/summary.json')); v=s.get('containment_violations') or []; assert not v, v; print('containment clean')"
+      - name: Stray-write detection works inside the container
+        run: |
+          docker run --rm --network none -v "$PWD:/src:ro" -w /tmp/grill-home --entrypoint python3 grill-runner \
+            -m unittest tests.test_cli_gate.TestRedGreenGate.test_containment_audit_detects_stray_writes

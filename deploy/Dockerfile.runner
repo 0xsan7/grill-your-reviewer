@@ -1,0 +1,6 @@
+FROM python:3.12-slim
+WORKDIR /src
+COPY . /src
+ENV PYTHONPATH=/src PYTHONSAFEPATH=1 HOME=/tmp/grill-home
+RUN mkdir -p /tmp/grill-home /out
+ENTRYPOINT ["python3", "-m", "grill.cli"]
