@@ -119,6 +119,12 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_fmt_p(self):
+        from grill.cli import _fmt_p
+        self.assertEqual(_fmt_p(0.0), "<1e-10")
+        self.assertEqual(_fmt_p(1e-12), "<1e-10")
+        self.assertEqual(_fmt_p(0.0312), "0.0312")
+
     def test_difficulty_filter_keeps_only_discriminating(self):
         import json as _json
         # weak=naive fake (misses all), strong=secure fake (catches all):

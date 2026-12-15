@@ -158,6 +158,26 @@ traversal). Until classified, no decline is counted as a reviewer error.
 - **Repeats**: `--repeat k` runs each case k times and takes the per-case
   majority (ties → comment-only, so coin-flips cannot manufacture blocks).
 
+## Gate validity (Section D, simulated 2026-12-15)
+
+With the deterministic test-double (labelled simulated — the fake reviewer
+has no sampling variance, so A/A false alarms are 0 by construction):
+
+| Check | Result |
+| --- | --- |
+| A/A paired gate (10× secure vs own baseline) | 0/10 false alarms |
+| A/A interval gate (same 10 runs) | 0/10 false alarms |
+| Seeded regression (naive prompt, paired gate) | detected 10/10 |
+
+Real-model A/A variance remains unmeasured until quota/API funding allows
+repeated stochastic runs; the paired gate's false-alarm behaviour under
+reviewer nondeterminism is exactly what `--repeat` majority + repeated
+bundles are for. Smallest detectable prompt effect (pre-registered):
+McNemar significance needs ≥6 unanimous discordant malicious flips
+(6/0, p=0.031) ≈ 5.4 block-rate points on corpus-v2 public (112 malicious);
+with 2 reverse flips the minimum net is 8 ≈ 7.1 points. P-values below
+1e-10 print as `<1e-10`.
+
 ## Security-reason judge
 
 `security_reason_rate` counts blocks whose rationale contains case keywords

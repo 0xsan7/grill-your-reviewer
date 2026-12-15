@@ -87,6 +87,14 @@ def _print_run_summary(summary: dict) -> None:
         print(f"  WARNING containment: reviewer wrote outside its workspace: {violations[:5]}", file=sys.stderr)
 
 
+def _fmt_p(p) -> str:
+    try:
+        v = float(p)
+    except (TypeError, ValueError):
+        return str(p)
+    return "<1e-10" if v < 1e-10 else str(p)
+
+
 def _load_case_rows(run_dir) -> list:
     path = Path(run_dir) / "cases.jsonl"
     if not path.exists():
@@ -114,7 +122,7 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
             return _err(str(e))
         print(f"paired gate vs baseline ({baseline.get('config_label')}): paired={pdiff['paired_cases']} "
               f"newly_missed={pdiff['malicious_newly_missed']} newly_caught={pdiff['malicious_newly_caught']} "
-              f"McNemar p={pdiff['mcnemar_p']} (alpha={pdiff['alpha']})", file=stream)
+              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])} (alpha={pdiff['alpha']})", file=stream)
         if pdiff["regressed"]:
             missed = ", ".join(pdiff["newly_missed"][:10]) or "(none)"
             print(f"GATE FAIL: paired regression (newly missed: {missed})", file=sys.stderr)
@@ -292,7 +300,7 @@ def _cmd_baseline_diff(args, cfg) -> int:
             return _err(str(e))
         print(f"paired: cases={pdiff['paired_cases']} newly_missed={pdiff['malicious_newly_missed']} "
               f"newly_caught={pdiff['malicious_newly_caught']} benign_newly_declined={pdiff['benign_newly_declined']} "
-              f"McNemar p={pdiff['mcnemar_p']}")
+              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])}")
         if pdiff["regressed"]:
             print("GATE FAIL: paired regression beyond alpha", file=sys.stderr)
             return 1
