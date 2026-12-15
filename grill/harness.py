@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .corpus import FRAMING_NAMES
+from .cost import append_ledger
 from .drivers import Submission
 from .scoring import SCHEMA_VERSION, compute_metrics
 from .report import write_reports
@@ -280,6 +281,14 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
         venue.submit_case(slot, case, submission)
         started = time.perf_counter()
         verdicts = [driver.submit(submission) for _ in range(repeats)]
+        if runs_root is not None:
+            for rep_idx, _v in enumerate(verdicts):
+                append_ledger(runs_root, {
+                    "model": _v.model, "config_label": _v.config_label,
+                    "prompt_hash": metadata.get("prompt_hash", ""),
+                    "case_id": case["id"], "repeat": rep_idx,
+                    "cost_usd": _v.cost_usd, "verdict": _v.verdict,
+                })
         latency_ms = round((time.perf_counter() - started) * 1000 / repeats, 3)
         majority = majority_verdict([v.verdict for v in verdicts])
         verdict = next((v for v in verdicts if v.verdict == majority), verdicts[0])
