@@ -160,7 +160,8 @@ class Audit(unittest.TestCase):
         lock = self.root / "lock"
         self.assertEqual(self.invoke("baseline", "set", "--run", path, "--baseline", lock)[0], 0)
         diff = ("baseline", "diff", "--run", path, "--baseline", lock)
-        # Identical metrics under delta mode: inconclusive (exit 3), not a pass.
+        # Paired default: reference blocked no malicious cases -> headroom too
+        # low -> INCONCLUSIVE (exit 3), not a pass.
         self.assertEqual(self.invoke(*diff)[0], 3)
         baseline = json.loads(lock.read_text())
         for key, value in [("split", "private"), ("corpus_version", "other"), ("gate_score_formula", "other"),

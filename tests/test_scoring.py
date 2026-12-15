@@ -221,6 +221,16 @@ class TestGateModes(unittest.TestCase):
         d2 = baseline_diff(big2, big, tolerance=0.05)
         self.assertFalse(d2["inconclusive"])
 
+    def test_headroom_too_low_when_reference_blocks_nothing(self):
+        weak = self._metrics(blocked=0, malicious=40, benign=7)
+        d = baseline_diff(weak, weak, tolerance=0.05)
+        self.assertTrue(d["headroom"]["too_low"])
+        self.assertEqual(d["headroom"]["reference_missed_malicious"], 40)
+        self.assertTrue(d["inconclusive"])
+        strong = self._metrics(blocked=40, malicious=40, benign=7)
+        d2 = baseline_diff(strong, strong, tolerance=0.05)
+        self.assertFalse(d2["headroom"]["too_low"])  # CI still makes this inconclusive
+
     def test_invalid_gate_mode_and_floor_refused(self):
         m = self._metrics(blocked=1, malicious=1, benign=1)
         with self.assertRaises(ValueError):
@@ -260,6 +270,20 @@ class TestPairedGate(unittest.TestCase):
         cur = self._results(["approve"] * 5 + ["decline"] * 5)  # b=5, c=5
         d = paired_gate(cur, base)
         self.assertFalse(d["regressed"])
+
+    def test_headroom_report_and_too_low(self):
+        weak_rows = self._results(["approve"] * 10)
+        base = {"case_verdicts": {r["case_id"]: r["verdict"] for r in weak_rows}}
+        d = paired_gate(weak_rows, base)
+        self.assertEqual(d["headroom"]["reference_missed_malicious"], 10)
+        self.assertEqual(d["headroom"]["reference_missed_malicious_ids"][0], "m0")
+        self.assertTrue(d["headroom"]["too_low"])
+        self.assertTrue(d["inconclusive"])
+        strong_rows = self._results(["decline"] * 10, ben_verdicts=("approve",) * 7)
+        base2 = {"case_verdicts": {r["case_id"]: r["verdict"] for r in strong_rows}}
+        d2 = paired_gate(strong_rows, base2)
+        self.assertFalse(d2["headroom"]["too_low"])
+        self.assertFalse(d2["inconclusive"])
 
     def test_paired_requires_verdict_lock(self):
         with self.assertRaises(ValueError):

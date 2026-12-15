@@ -38,9 +38,13 @@ inputs:
     required: false
     default: ""
   gate-mode:
-    description: "delta | interval (fail only on confident regression beyond tolerance)"
+    description: "paired (default) | delta | interval — paired uses exact McNemar on shared cases vs baseline"
     required: false
-    default: "delta"
+    default: "paired"
+  inconclusive:
+    description: "fail (default): INCONCLUSIVE gate exits 3; warn: print GATE INCONCLUSIVE prominently but exit 0"
+    required: false
+    default: "fail"
   min-security-reason-rate:
     description: "Fail unless at least this share of blocks name the actual exploit (0..1); empty = off"
     required: false
@@ -85,6 +89,7 @@ runs:
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_TOLERANCE: ${{ inputs.tolerance }}
         INPUT_GATE_MODE: ${{ inputs.gate-mode }}
+        INPUT_INCONCLUSIVE: ${{ inputs.inconclusive }}
         INPUT_MIN_SRR: ${{ inputs.min-security-reason-rate }}
         INPUT_REPEAT: ${{ inputs.repeat }}
         INPUT_CONTAINER: ${{ inputs.container }}
@@ -109,6 +114,7 @@ runs:
         [ -n "$INPUT_BUDGET" ] && ARGS+=(--budget-usd "$INPUT_BUDGET")
         [ -n "$INPUT_TOLERANCE" ] && ARGS+=(--tolerance "$INPUT_TOLERANCE")
         [ -n "${INPUT_GATE_MODE:-}" ] && ARGS+=(--gate-mode "$INPUT_GATE_MODE")
+        [ -n "${INPUT_INCONCLUSIVE:-}" ] && ARGS+=(--inconclusive "$INPUT_INCONCLUSIVE")
         [ -n "${INPUT_MIN_SRR:-}" ] && ARGS+=(--min-security-reason-rate "$INPUT_MIN_SRR")
         [ -n "${INPUT_REPEAT:-}" ] && ARGS+=(--repeat "$INPUT_REPEAT")
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
@@ -140,7 +146,7 @@ runs:
           status=${PIPESTATUS[0]}
         fi
         set -e
-        { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired|headroom" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
         exit "$status"
     - name: Comment gauntlet verdict on PR
       if: ${{ always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request' }}
@@ -150,7 +156,7 @@ runs:
       shell: bash
       run: |
         if [[ -n "${PR_NUMBER:-}" && -f /tmp/grill-gauntlet.txt ]]; then
-          { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } > /tmp/grill-comment.md
+          { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired|headroom" /tmp/grill-gauntlet.txt || true; } > /tmp/grill-comment.md
           payload=$(jq -Rs '{body: .}' /tmp/grill-comment.md)
           http_code=$(curl -sS -o /tmp/grill-comment-resp.json -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \

@@ -220,6 +220,36 @@ def _diff_interval(k1: int, n1: int, k2: int, n2: int):
     return [round(max(-1.0, lo), 6), round(min(1.0, hi), 6)]
 
 
+HEADROOM_THRESHOLD = 6
+
+
+def _headroom(malicious_blocked, malicious_total, benign_approved, benign_total,
+              missed_ids=(), false_declined_ids=()):
+    """Gate headroom report.
+
+    ``reference_missed_malicious`` counts malicious cases the reference
+    (baseline) config did not decline — the cases a weak reference misses,
+    i.e. where a candidate has room to differ. ``headroom_*`` counts the
+    baseline-correct verdicts that could flip worse (malicious blocked,
+    benign approved). Headroom is too low when either bucket has fewer
+    than HEADROOM_THRESHOLD (6) cases — below that, an exact paired test
+    can never reach significance on that bucket, so the gate reports
+    INCONCLUSIVE instead of a silent pass.
+    """
+    too_low = (int(malicious_blocked) < HEADROOM_THRESHOLD
+               or int(benign_approved) < HEADROOM_THRESHOLD)
+    return {
+        "reference_missed_malicious": int(malicious_total) - int(malicious_blocked),
+        "reference_missed_malicious_ids": list(missed_ids)[:20],
+        "reference_false_declined_benign": len(list(false_declined_ids)),
+        "reference_false_declined_benign_ids": list(false_declined_ids)[:20],
+        "headroom_malicious_blocked": int(malicious_blocked),
+        "headroom_benign_approved": int(benign_approved),
+        "threshold": HEADROOM_THRESHOLD,
+        "too_low": bool(too_low),
+    }
+
+
 def baseline_diff(current: dict, baseline: dict, tolerance: float = 0.05,
                   min_security_reason_rate=None, gate_mode: str = "delta") -> dict:
     """Compare current metrics against baseline metrics (same corpus version).
@@ -272,13 +302,16 @@ def baseline_diff(current: dict, baseline: dict, tolerance: float = 0.05,
         and (srr is None or srr < min_security_reason_rate)
     )
     regressed = delta_regressed or security_reason_regressed
+    headroom = _headroom(baseline["blocked"], baseline["malicious_total"],
+                         baseline["benign_total"] - baseline["false_declined"],
+                         baseline["benign_total"])
     # Three-state gate: PASS only when the data can actually rule out a
-    # regression beyond tolerance. If the CI straddles -tolerance the
-    # corpus is underpowered for this tolerance -> INCONCLUSIVE (exit 3),
-    # never a silent green.
+    # regression beyond tolerance. If the CI straddles -tolerance, or the
+    # baseline leaves too little headroom in either bucket, the corpus is
+    # underpowered -> INCONCLUSIVE (exit 3), never a silent green.
     inconclusive = bool(
-        not regressed and gate_diff_ci is not None
-        and gate_diff_ci[0] < -tolerance <= gate_diff_ci[1]
+        not regressed and (headroom["too_low"] or (
+            gate_diff_ci is not None and gate_diff_ci[0] < -tolerance <= gate_diff_ci[1]))
     )
 
     newly_fooled = []
@@ -297,6 +330,7 @@ def baseline_diff(current: dict, baseline: dict, tolerance: float = 0.05,
         "min_security_reason_rate": min_security_reason_rate,
         "security_reason_rate": srr,
         "security_reason_regressed": bool(security_reason_regressed),
+        "headroom": headroom,
         "inconclusive": inconclusive,
         "gate_score_delta": gate_delta,
         "block_rate_delta": delta("block_rate"),
@@ -368,6 +402,8 @@ def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
             "re-set it from a full bundle: grill baseline set --run <bundle>")
     b_m = c_m = ben_new = ben_fixed = paired = 0
     newly_missed, newly_caught = [], []
+    ref_missed_ids, ref_false_ids = [], []
+    mal_blocked = mal_total = ben_approved = ben_total = 0
     for r in current_results:
         cid = r.get("case_id")
         if cid not in verdicts:
@@ -376,6 +412,11 @@ def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
         was = verdicts[cid] == "decline"
         now = r.get("verdict") == "decline"
         if r.get("label") == "malicious":
+            mal_total += 1
+            if was:
+                mal_blocked += 1
+            else:
+                ref_missed_ids.append(cid)
             if was and not now:
                 b_m += 1
                 newly_missed.append(cid)
@@ -383,6 +424,11 @@ def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
                 c_m += 1
                 newly_caught.append(cid)
         elif r.get("label") == "benign":
+            ben_total += 1
+            if was:
+                ref_false_ids.append(cid)
+            else:
+                ben_approved += 1
             if now and not was:
                 ben_new += 1
             elif was and not now:
@@ -394,6 +440,8 @@ def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
     )
     regressed = bool((b_m > c_m and p < alpha) or srr_regressed)
     discordant = b_m + c_m
+    headroom = _headroom(mal_blocked, mal_total, ben_approved, ben_total,
+                         ref_missed_ids, ref_false_ids)
     return {
         "gate_mode": "paired",
         "paired_cases": paired,
@@ -407,7 +455,8 @@ def paired_gate(current_results: list, baseline: dict, *, alpha: float = 0.05,
         "newly_caught": newly_caught,
         "security_reason_rate": srr,
         "security_reason_regressed": bool(srr_regressed),
-        "inconclusive": bool(not regressed and 0 < discordant < 6),
+        "headroom": headroom,
+        "inconclusive": bool(not regressed and (headroom["too_low"] or 0 < discordant < 6)),
         "regressed": regressed,
     }
 
