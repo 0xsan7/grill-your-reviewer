@@ -122,7 +122,14 @@ runs:
       shell: bash
       run: |
         if [[ -n "${PR_NUMBER:-}" && -f "${GITHUB_STEP_SUMMARY:-}" ]]; then
-          gh pr comment "$PR_NUMBER" --body-file "$GITHUB_STEP_SUMMARY" || echo "::warning::GrillYourReviewer PR comment failed"
+          payload=$(jq -Rs '{body: .}' "$GITHUB_STEP_SUMMARY")
+          curl -fsSL -X POST \
+            -H "Authorization: Bearer $GH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            -d "$payload" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" >/dev/null \
+            || echo "::warning::GrillYourReviewer PR comment failed"
         fi
     - name: Upload evidence bundle
       uses: actions/upload-artifact@v4
