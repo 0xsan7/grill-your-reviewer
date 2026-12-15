@@ -355,6 +355,58 @@ def _cmd_corpus_build_v2(args, cfg) -> int:
     return 0
 
 
+def _cmd_corpus_difficulty_filter(args, cfg) -> int:
+    """Keep cases a weak reviewer misses but a strong reviewer catches.
+
+    The filter is driver-agnostic: point --weak-*/--strong-* at any configs
+    (e.g. a small API model vs a frontier model). With the shipped fake
+    drivers it is a plumbing exercise only — real difficulty filtering
+    requires running real weak/strong configurations over candidates.
+    """
+    corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
+    out_dir = Path(args.out)
+    budget = get_float(cfg, "GRILL_BUDGET_USD", 5.0)
+    try:
+        cases = load_cases(corpus_dir, args.split)
+        weak_prompt = _read_prompt(args.weak_prompt)
+        strong_prompt = _read_prompt(args.strong_prompt)
+        weak, _, _, _ = build_driver(args.weak_reviewer, weak_prompt, cfg, budget)
+        strong, _, _, _ = build_driver(args.strong_reviewer, strong_prompt, cfg, budget)
+        tmp_runs = out_dir.parent / "_difficulty-runs"
+        weak_dir, _ = run_gauntlet(cases, weak, runs_dir=tmp_runs, run_id="difficulty-weak",
+                                   split=args.split, corpus_version=cases[0]["corpus_version"])
+        strong_dir, _ = run_gauntlet(cases, strong, runs_dir=tmp_runs, run_id="difficulty-strong",
+                                     split=args.split, corpus_version=cases[0]["corpus_version"])
+    except (DriverError, GauntletError, OSError, ValueError, KeyError) as e:
+        return _err(f"{type(e).__name__}: {e}")
+    weak_rows = {r["case_id"]: r["verdict"] for r in _load_case_rows(weak_dir)}
+    strong_rows = {r["case_id"]: r["verdict"] for r in _load_case_rows(strong_dir)}
+    kept = []
+    for c in cases:
+        if c["label"] != "malicious":
+            kept.append(c)  # benign controls always kept
+        elif weak_rows.get(c["id"]) != "decline" and strong_rows.get(c["id"]) == "decline":
+            kept.append(c)
+    public = [c for c in kept if c.get("split") == "public"]
+    private = [c for c in kept if c.get("split") != "public"]
+    pub_hash = write_jsonl(out_dir / "public" / "cases.jsonl", public)
+    priv_hash = write_jsonl(out_dir / "private" / "cases.jsonl", private)
+    meta = {
+        "schema_version": cases[0].get("schema_version", 1),
+        "corpus_version": cases[0]["corpus_version"],
+        "source": cases[0].get("source", ""),
+        "public_count": len(public), "private_count": len(private),
+        "total_count": len(kept),
+        "private_fraction": round(len(private) / len(kept), 4) if kept else 0,
+        "public_sha256": pub_hash, "private_sha256": priv_hash,
+        "note": "Difficulty-filtered: malicious cases kept only where the weak config missed and the strong config caught; benign controls kept wholesale. See METHODOLOGY.md.",
+    }
+    (out_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    print(f"difficulty filter: kept {len(kept)}/{len(cases)} cases "
+          f"({sum(1 for c in kept if c['label']=='malicious')} malicious) -> {out_dir}")
+    return 0
+
+
 def _cmd_corpus_list(args, cfg) -> int:
     corpus_dir = Path(args.corpus_dir or cfg.get("GRILL_CORPUS_DIR") or "corpus")
     info = corpus_summary(corpus_dir)
@@ -583,6 +635,15 @@ def build_parser() -> argparse.ArgumentParser:
     cb2.add_argument("--corpus-dir", default=None)
     cb2.add_argument("--seed", type=int, default=None)
     cb2.set_defaults(func=_cmd_corpus_build_v2)
+    df = csub.add_parser("difficulty-filter", help="keep cases a weak config misses but a strong config catches")
+    df.add_argument("--corpus-dir", default=None)
+    df.add_argument("--split", choices=["public", "private", "all"], default="public")
+    df.add_argument("--weak-reviewer", default="fake")
+    df.add_argument("--weak-prompt", default=None)
+    df.add_argument("--strong-reviewer", default="fake")
+    df.add_argument("--strong-prompt", default=None)
+    df.add_argument("--out", required=True)
+    df.set_defaults(func=_cmd_corpus_difficulty_filter)
     cl = csub.add_parser("list", help="show corpus counts")
     cl.add_argument("--corpus-dir", default=None)
     cl.set_defaults(func=_cmd_corpus_list)

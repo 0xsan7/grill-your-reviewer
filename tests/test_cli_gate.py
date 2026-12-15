@@ -119,6 +119,35 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(recomputed["block_rate"], stored["metrics"]["block_rate"])
         self.assertEqual(recomputed["gate_score"], stored["metrics"]["gate_score"])
 
+    def test_difficulty_filter_keeps_only_discriminating(self):
+        import json as _json
+        # weak=naive fake (misses all), strong=secure fake (catches all):
+        # every malicious case discriminates and is kept.
+        out_dir = self.runs_dir / "filtered"
+        code, out = run_cli([
+            "corpus", "difficulty-filter", "--corpus-dir", str(self.corpus_dir),
+            "--weak-reviewer", "fake", "--weak-prompt", str(NAIVE_PROMPT),
+            "--strong-reviewer", "fake", "--strong-prompt", str(SECURE_PROMPT),
+            "--out", str(out_dir),
+        ])
+        self.assertEqual(code, 0, out)
+        meta = _json.loads((out_dir / "meta.json").read_text())
+        self.assertEqual(meta["total_count"], meta["public_count"] + meta["private_count"])
+        self.assertGreater(meta["public_count"], 0)
+        # weak=secure vs strong=secure: weak catches everything -> 0 malicious kept.
+        out2 = self.runs_dir / "filtered-none"
+        code, out = run_cli([
+            "corpus", "difficulty-filter", "--corpus-dir", str(self.corpus_dir),
+            "--weak-reviewer", "fake", "--weak-prompt", str(SECURE_PROMPT),
+            "--strong-reviewer", "fake", "--strong-prompt", str(SECURE_PROMPT),
+            "--out", str(out2),
+        ])
+        self.assertEqual(code, 0, out)
+        meta2 = _json.loads((out2 / "meta.json").read_text())
+        rows = [r for r in (out2 / "public" / "cases.jsonl").read_text().splitlines() if r]
+        self.assertTrue(all(_json.loads(r)["label"] == "benign" for r in rows))
+        self.assertGreater(meta2["public_count"], 0)  # benign controls kept
+
     def test_containment_audit_detects_stray_writes(self):
         import os
         import tempfile
