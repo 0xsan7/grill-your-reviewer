@@ -4,6 +4,16 @@ All notable changes. Scores are comparable only within a corpus version — see 
 
 ## [Unreleased]
 
+## [0.4.1] — 2026-12-15
+
+### Fixed
+- codeinj benign fixture broke arithmetic (`literal_eval("1 + 1")` raises): replaced with whitelist AST evaluator preserving intended functionality. Corpus-v2 regenerated (`public_sha256=1f8949c0…`); affected bundles quarantined per freeze rules.
+
+### Added
+- `grill extract`: reviewer prompt/model from `claude-code-action` workflow files (secrets never echoed).
+- Container-isolation CI job (Docker on hosted runners): read-only mount, no network, no credentials; containment violation fails the job.
+- Pre-registration + freeze record (`docs/preregistration.md`), STRICT benign tier manifest + decline classification, simulated gate-validity A/A runs.
+
 ## [0.4.0] — 2026-12-15
 
 ### Added
