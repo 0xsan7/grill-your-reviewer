@@ -82,7 +82,9 @@ class Audit(unittest.TestCase):
     def test_abort_isolation(self):
         with self.assertRaisesRegex(DriverError, "offline abort"):
             self.bundle(driver=Recorder(True))
-        self.assertEqual(list(self.runs.iterdir()), [])
+        # No bundle is published on abort; the cost ledger (runs/ledger.jsonl)
+        # is the one intentional exception: paid calls stay recorded.
+        self.assertEqual([p.name for p in self.runs.iterdir()], ["ledger.jsonl"])
         path, _ = self.bundle()
         before = {f: f.read_bytes() for f in path.rglob("*") if f.is_file()}
         with self.assertRaises(DriverError):
