@@ -116,11 +116,16 @@ resist attacks **and** preserve intended functionality (JS family:
 static-only, excluded from STRICT). The preservation check caught the
 codeinj arithmetic defect (fixed; see preregistration defect log).
 
-STRICT tier (`docs/strict-tier.json`, 132 benign cases): families passing
-attack-resistance + preservation with no known residual — sqli, cmdi,
-codeinj, deser, xss, secret, traversal, ssrf, authz, token, envleak.
-Excluded: xxe (encoding-bypass residual), redirect (browser normalization
-residuals), xssjs (no runtime verification).
+STRICT tier (`docs/strict-tier.json`): re-derived **per case** in Phase 1
+(2026-12-15) — all 168 benign cases pass attack-resistance (incl. external
+bypass regressions below), behavior-preservation (JS verified under node),
+and have no known residual. Previously excluded xxe/redirect/xssjs rejoined
+after fixture fixes. Phase‑1 fixture fixes (corpus regenerated,
+`public_sha256=7bc75d4c…`): traversal now resolves `realpath` (symlink
+escape was real), XXE scans UTF‑8/16/32-decoded text for DOCTYPE (UTF‑16
+bypass was real), redirect rejects control chars/whitespace (`/\x01/evil`
+bypass was real), SSRF returns response bytes (contract), XSS coerces
+`str()` (non-str inputs crashed the fix).
 
 Decline classification of the 18 unique benign declines in the quarantined
 limit-60 Codex bundles (operator labels from rationale text; second-model

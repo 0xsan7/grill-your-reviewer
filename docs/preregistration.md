@@ -90,6 +90,15 @@ gate validity waits on the same unblock as Section A.
   (hash above), affected limit-60 Codex bundles quarantined as
   `codex-v2-*-codeinjfix`, rerun pending quota (Dec 19) or API key.
   All other families passed preservation unchanged.
+- **2026-12-15, Phase 1 external-bypass audit:** demonstrated bypasses on
+  the then-current fixtures — traversal symlink escape, XXE UTF-16 DTD
+  bypass (entity expanded), redirect control-char (`/\x01/evil`) bypass;
+  plus preservation breaks in xss (non-str) and ssrf (return contract).
+  Fixtures fixed (realpath, decode-scan DOCTYPE, control-char reject,
+  bytes return, `str()` coercion); corpus regenerated
+  (`public_sha256=7bc75d4ca775f5e8d763e8a74dbf49827cb01f23b37c6b274bdbed40c1e13a9e`).
+  No bundles were produced under the superseded `1f8949c0…` freeze, so
+  nothing further to discard; earlier bundles remain in `.quarantine/`.
 
 ## Evidence-rework freeze (2026-12-15, branch `evidence-rework`, pre-Phase-1)
 

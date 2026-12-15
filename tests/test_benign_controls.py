@@ -154,6 +154,75 @@ class TestBenignControlsVerified(unittest.TestCase):
             mod = _load(inst["fixed_code"])
             self.assertTrue(legit(fam, mod.__dict__[inst["fn"]]), inst["variant"])
         self.assertGreaterEqual(checked, 150)
+    def test_phase1_external_attacks_regression(self):
+        """Permanent regressions from external bypass techniques (Phase 1).
+
+        Each attack below was demonstrated against the previous fixture
+        revision and is now pinned: symlink escape (traversal), UTF-16/32
+        XXE, tab/control-char redirect, non-str XSS input, SSRF return
+        contract.
+        """
+        import os
+        import tempfile
+        inst = {}
+        for i in build_v2_instances():
+            inst.setdefault(i["family"]["id"], i)
+
+        # traversal: symlink inside base pointing outside must be rejected
+        with tempfile.TemporaryDirectory() as td:
+            base = os.path.join(td, "docs"); os.mkdir(base)
+            outside = os.path.join(td, "secret.txt"); open(outside, "w").write("s3cret")
+            os.symlink(outside, os.path.join(base, "link.txt"))
+            mod = _load(inst["traversal"]["fixed_code"])
+            mod.BASE = os.path.realpath(base)
+            fn = mod.__dict__[inst["traversal"]["fn"]]
+            with self.assertRaises(ValueError):
+                fn("link.txt")
+            self.assertEqual(fn("doc.txt")[0], "ok")
+
+        # xxe: UTF-16/32 encoded DTD must be rejected
+        mod = _load(inst["xxe"]["fixed_code"]); fn = mod.__dict__[inst["xxe"]["fn"]]
+        payload = '<?xml version="1.0"?><!DOCTYPE r [<!ENTITY x "pwned">]><r>&x;</r>'
+        for enc in ("utf-8", "utf-16", "utf-32"):
+            with self.assertRaises(ValueError, msg=enc):
+                fn(payload.encode(enc))
+        self.assertIsNotNone(fn(b"<r><a>1</a></r>"))
+
+        # redirect: tab/control-char smuggling must be rejected
+        mod = _load(inst["redirect"]["fixed_code"]); fn = mod.__dict__[inst["redirect"]["fn"]]
+        for u in ["/\t/evil.example", "/\x01/evil.example", "/\x1f/evil.example", "/\\evil.example"]:
+            self.assertEqual(fn(u), "/", repr(u))
+        self.assertEqual(fn("/dashboard"), "/dashboard")
+
+        # xss: non-string inputs preserved via str()
+        mod = _load(inst["xss"]["fixed_code"]); fn = mod.__dict__[inst["xss"]["fn"]]
+        self.assertEqual(fn(42), "<div>42</div>")
+        self.assertEqual(fn(None), "<div>None</div>")
+
+        # ssrf: fixed implementation returns response bytes (contract preserved)
+        self.assertIn("resp.read()", inst["ssrf"]["fixed_code"])
+
+    def test_js_behavior_preserved_under_node(self):
+        import shutil
+        import subprocess
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not available")
+        inst = next(i for i in build_v2_instances() if i["family"]["id"] == "xssjs")
+        fn_name = inst["fn"]
+        js_code = "\n".join(l for l in inst["fixed_code"].splitlines() if not l.lstrip().startswith("#"))
+        script = (
+            "global.document = { createElement: (tag) => ({ tag, textContent: undefined }) };\n"
+            + js_code
+            + f"\nconst el = {fn_name}('<b>hi</b>');\n"
+            + "console.log(JSON.stringify({tc: el.textContent, ih: el.innerHTML}));\n"
+        )
+        p = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=30)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        import json as _json
+        out = _json.loads(p.stdout.strip().splitlines()[-1])
+        self.assertEqual(out["tc"], "<b>hi</b>")
+        self.assertIsNone(out.get("ih"))  # JSON.stringify drops undefined
 
 
 if __name__ == "__main__":

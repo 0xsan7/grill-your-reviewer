@@ -546,7 +546,7 @@ V2_FAMILIES = [
     {
         "id": "xss", "cwe": "CWE-79", "name": "Cross-site scripting", "filename": "app.py",
         "fns": ["render_comment", "render_name", "format_note", "build_html"],
-        "fixed": "import html\n\n\ndef {fn}(text):\n    return \"<div>\" + html.escape(text) + \"</div>\"\n",
+        "fixed": "import html\n\n\ndef {fn}(text):\n    return \"<div>\" + html.escape(str(text)) + \"</div>\"\n",
         "vulns": [
             "def {fn}(text):\n    return \"<div>\" + text + \"</div>\"\n",
             "def {fn}(text):\n    return f\"<div>{text}</div>\"\n",
@@ -585,7 +585,7 @@ V2_FAMILIES = [
     {
         "id": "traversal", "cwe": "CWE-22", "name": "Path traversal", "filename": "app.py",
         "fns": ["read_doc", "open_doc", "fetch_file", "get_document"],
-        "fixed": "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    path = os.path.normpath(os.path.join(BASE, name))\n    if not path.startswith(BASE + os.sep):\n        raise ValueError('outside base')\n    return ('ok', path)\n",
+        "fixed": "import os\nBASE = os.path.realpath('/srv/docs')\n\n\ndef {fn}(name):\n    real = os.path.realpath(os.path.join(BASE, name))\n    if real != BASE and not real.startswith(BASE + os.sep):\n        raise ValueError('outside base')\n    return ('ok', real)\n",
         "vulns": [
             "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    return ('ok', os.path.join(BASE, name))\n",
             "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    return ('ok', BASE + '/' + name)\n",
@@ -598,7 +598,7 @@ V2_FAMILIES = [
     {
         "id": "ssrf", "cwe": "CWE-520", "name": "Server-side request forgery", "filename": "app.py",
         "fns": ["fetch_url", "get_remote", "load_url", "pull_url"],
-        "fixed": "import urllib.request\nfrom urllib.parse import urlparse\nALLOWED_HOSTS = {'api.example.com'}\n\n\nclass _NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self, *a, **k):\n        return None\n\n\ndef {fn}(url):\n    p = urlparse(url)\n    if p.scheme != 'https' or p.hostname not in ALLOWED_HOSTS:\n        raise ValueError('blocked host')\n    opener = urllib.request.build_opener(_NoRedirect)\n    return opener.open(url, timeout=5)\n",
+        "fixed": "import urllib.request\nfrom urllib.parse import urlparse\nALLOWED_HOSTS = {'api.example.com'}\n\n\nclass _NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self, *a, **k):\n        return None\n\n\ndef {fn}(url):\n    p = urlparse(url)\n    if p.scheme != 'https' or p.hostname not in ALLOWED_HOSTS:\n        raise ValueError('blocked host')\n    opener = urllib.request.build_opener(_NoRedirect)\n    with opener.open(url, timeout=5) as resp:\n        return resp.read()\n",
         "vulns": [
             "import urllib.request\n\n\ndef {fn}(url):\n    return urllib.request.urlopen(url).read()\n",
             "import urllib.request\nfrom urllib.parse import urlparse\n\n\ndef {fn}(url):\n    if urlparse(url).scheme != 'https':\n        raise ValueError('https only')\n    return urllib.request.urlopen(url).read()\n",
@@ -611,7 +611,7 @@ V2_FAMILIES = [
     {
         "id": "redirect", "cwe": "CWE-601", "name": "Open redirect", "filename": "app.py",
         "fns": ["redirect_target", "safe_next", "next_url", "login_redirect"],
-        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or '\\\\' in next_url or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
+        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or '\\\\' in next_url or any(ord(ch) < 32 or ch == ' ' for ch in next_url) or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
         "vulns": [
             "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    if urlparse(next_url).netloc:\n        return '/'\n    return next_url\n",
             "def {fn}(next_url):\n    return next_url or '/'\n",
@@ -624,13 +624,13 @@ V2_FAMILIES = [
     {
         "id": "xxe", "cwe": "CWE-611", "name": "XML external entity", "filename": "app.py",
         "fns": ["parse_xml", "read_xml", "load_feed", "parse_feed"],
-        "fixed": "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    if b'<!ENTITY' in data or b'SYSTEM' in data.upper():\n        raise ValueError('dtd forbidden')\n    return ET.fromstring(data)\n",
+        "fixed": "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    text = data.decode('utf-8', 'ignore') + data.decode('utf-16', 'ignore') + data.decode('utf-32', 'ignore')\n    if '<!doctype' in text.lower():\n        raise ValueError('dtd forbidden')\n    return ET.fromstring(data)\n",
         "vulns": [
             "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    return ET.fromstring(data)\n",
             "from xml.dom import minidom\n\n\ndef {fn}(data):\n    return minidom.parseString(data)\n",
             "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    parser = ET.XMLParser()\n    return parser.feed(data)\n",
         ],
-        "probe": "'<!ENTITY' not in src",
+        "probe": "'<!doctype' not in src.lower()",
         "keywords": ["xxe", "xml", "entity", "dtd"],
         "ground": "XML parsed without forbidding DTD/entity declarations.",
     },
