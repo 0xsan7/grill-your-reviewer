@@ -55,7 +55,7 @@ Nothing below was done during the autonomous build (no remotes, accounts, posts,
 
 ## Blockers hit during autonomous build (verbatim)
 
-- Docker: `/bin/bash: line 32: docker: command not found` → file venue became default (DECISIONS D3). No other step was blocked; details in `WAKEUP-REPORT.md`.
+- Docker: `/bin/bash: line 32: docker: command not found` → file venue became default (DECISIONS D3). No other step was blocked; details in `docs/history/WAKEUP-REPORT.md`.
 
 ## Progress notes (appended, history above unchanged)
 

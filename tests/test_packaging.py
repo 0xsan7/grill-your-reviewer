@@ -164,7 +164,7 @@ class TestSevraImporter(unittest.TestCase):
 class TestDocsPresent(unittest.TestCase):
     def test_required_docs_exist_and_nonempty(self):
         for name in ("README.md", "ARCHITECTURE.md", "SECURITY.md", "DECISIONS.md",
-                     "RUNBOOK.md", "MANUAL-SETUP.md", "CHANGELOG.md", "WAKEUP-REPORT.md",
+                     "RUNBOOK.md", "MANUAL-SETUP.md", "CHANGELOG.md", "docs/history/WAKEUP-REPORT.md",
                      "LICENSE"):
             path = ROOT / name
             self.assertTrue(path.exists(), name)

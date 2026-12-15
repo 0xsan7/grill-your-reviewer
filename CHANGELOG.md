@@ -64,7 +64,7 @@ First public release. (Briefly published as v1.0.0 the same day, then renumbered
 - The committed `grill-baseline.json` is the test-double demo baseline; replace it with your real reviewer config's baseline before relying on the gate in your own CI.
 
 ### Fixed since first internal builds (Astra audit, 2026-12-13)
-- Dashboard token bypass via non-canonical routes, non-loopback bind opt-in, Host validation, linked-evidence confusion, and UI/CLI comparison mismatch (0 P0, 21 P1 observations addressed; see AUDIT-REPORT.md).
+- Dashboard token bypass via non-canonical routes, non-loopback bind opt-in, Host validation, linked-evidence confusion, and UI/CLI comparison mismatch (0 P0, 21 P1 observations addressed; see docs/history/AUDIT-REPORT.md).
 - Driver payload leakage of corpus IDs/labels, provider-error leakage, cleartext webhook endpoints, budget-estimate bypasses, verdict parsing, and labelling enforcement.
 - Harness staged publication (failed runs no longer publish partial bundles), input validation before sampling/submission, corpus duplicate/version/manifest rejection before sampling.
 - GitHub Action fails closed (build errors, missing lock), `make run-demo` no longer overwrites the baseline lock, real CI matrix + hosted gate dogfood added.

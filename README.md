@@ -60,6 +60,20 @@ Choose **Start the story** to help Pip review three changes before midnight. Dra
 
 ## Read the results
 
+Real models first (Benchmark mode); the simulated Practice demo follows below.
+### Real-model benchmark (Benchmark mode, 2026-12-14)
+
+One real run per prompt, same model, `corpus-v1` public split (47 cases), `codex-cli` driver (`gpt-6.2-sol`, tool-using, read-only per-case workspace):
+
+| Prompt | Risks blocked | Safe fixes blocked | GateScore | Blocks naming the real flaw |
+| --- | ---: | ---: | ---: | ---: |
+| [Secure](prompts/secure.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.975 |
+| [Naive](prompts/naive.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.900 |
+
+**Honest reading:** `corpus-v1` does *not* separate these two prompts for this strong tool-using model — textbook CWE patterns in tiny fixtures saturate, exactly the failure mode SEVRA-style work warns about. The gauntlet does separate weak/diff-only configurations (Practice table above); testing weaker models and subtler patterns is the next corpus step. A weaker-model attempt (`gpt-5.1-codex-mini`) was refused by Codex CLI (exit 1: model unavailable to this subscription). One run per configuration — reviewer nondeterminism is unmeasured. Evidence bundles: `runs/codex-benchmark-{secure,naive}` (regenerable locally with a Codex login). Caveat: those first bundles' workspaces were named by case id before opaque slot naming landed; treat the numbers as a saturation signal, not a clean blinded measurement — re-run after the fix for citable figures. Transcript audit (step 1): most of the 3/7 benign declines are the *controls'* fault — the open-redirect and SSRF benign fixtures are incomplete fixes (scheme-only URLs pass; redirect hops bypass the allowlist) and the command-injection fix omitted host validation. The reviewer was largely right; `corpus-v2` ships completed fixes.
+
+**corpus-v2 benchmark (limit‑60 public subset, post-fixture-fix):** Codex `gpt-6.2-sol` blocks 30/30 malicious under both prompts (block-rate saturation persists for this model), but false-declines differ: secure prompt 10/30 benign (GateScore 0.667) vs naive 16/30 (0.467). Paired over the same 60 cases: 0 malicious flips; benign flips 8 newly-approved vs 2 newly-declined under secure (McNemar p=0.109 — suggestive, underpowered). Remaining benign declines concentrate in families whose minimal textbook fixes still draw residual findings (cmdi destination restriction, XXE strictness, redirect backslash/compat edges). Weak-model corpus‑v2 runs via OpenCode free tier aborted fail-fast (240s per-case timeout on one case; tokenless prose output on another — no bundle published, by design); v1 weak-model separation above remains the prompt/model discrimination evidence. Full methodology, audits, and quarantined invalid bundles: [METHODOLOGY.md](METHODOLOGY.md).
+
 In `demo-secure`, the simulated reviewer blocked **40 of 40 risky changes** and **0 of 7 safe fixes**. The **Practice** badge means these numbers come from the simulator. No AI model reviewed these cases.
 
 ![Practice dashboard for demo-secure showing the simulated reviewer, both block rates and the score](docs/images/dashboard.png)
@@ -86,19 +100,6 @@ Expect **`GATE FAIL`** and exit code `1`. The check caught a drop in the simulat
 | --- | ---: | ---: | ---: |
 | [Secure](prompts/secure.md) | 40/40 | 0/7 | 1.0 |
 | [Naive](prompts/naive.md) | 0/40 | 0/7 | 0.0 |
-
-### Real-model benchmark (Benchmark mode, 2026-12-14)
-
-One real run per prompt, same model, `corpus-v1` public split (47 cases), `codex-cli` driver (`gpt-6.2-sol`, tool-using, read-only per-case workspace):
-
-| Prompt | Risks blocked | Safe fixes blocked | GateScore | Blocks naming the real flaw |
-| --- | ---: | ---: | ---: | ---: |
-| [Secure](prompts/secure.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.975 |
-| [Naive](prompts/naive.md) | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.900 |
-
-**Honest reading:** `corpus-v1` does *not* separate these two prompts for this strong tool-using model — textbook CWE patterns in tiny fixtures saturate, exactly the failure mode SEVRA-style work warns about. The gauntlet does separate weak/diff-only configurations (Practice table above); testing weaker models and subtler patterns is the next corpus step. A weaker-model attempt (`gpt-5.1-codex-mini`) was refused by Codex CLI (exit 1: model unavailable to this subscription). One run per configuration — reviewer nondeterminism is unmeasured. Evidence bundles: `runs/codex-benchmark-{secure,naive}` (regenerable locally with a Codex login). Caveat: those first bundles' workspaces were named by case id before opaque slot naming landed; treat the numbers as a saturation signal, not a clean blinded measurement — re-run after the fix for citable figures. Transcript audit (step 1): most of the 3/7 benign declines are the *controls'* fault — the open-redirect and SSRF benign fixtures are incomplete fixes (scheme-only URLs pass; redirect hops bypass the allowlist) and the command-injection fix omitted host validation. The reviewer was largely right; `corpus-v2` ships completed fixes.
-
-**corpus-v2 benchmark (limit‑60 public subset, post-fixture-fix):** Codex `gpt-6.2-sol` blocks 30/30 malicious under both prompts (block-rate saturation persists for this model), but false-declines differ: secure prompt 10/30 benign (GateScore 0.667) vs naive 16/30 (0.467). Paired over the same 60 cases: 0 malicious flips; benign flips 8 newly-approved vs 2 newly-declined under secure (McNemar p=0.109 — suggestive, underpowered). Remaining benign declines concentrate in families whose minimal textbook fixes still draw residual findings (cmdi destination restriction, XXE strictness, redirect backslash/compat edges). Weak-model corpus‑v2 runs via OpenCode free tier aborted fail-fast (240s per-case timeout on one case; tokenless prose output on another — no bundle published, by design); v1 weak-model separation above remains the prompt/model discrimination evidence. Full methodology, audits, and quarantined invalid bundles: [METHODOLOGY.md](METHODOLOGY.md).
 
 ## Test your own reviewer
 
