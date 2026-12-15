@@ -225,6 +225,12 @@ class TestOpencodeCliDriver(unittest.TestCase):
         with self.assertRaises(DriverError):
             d2.submit(sub)
 
+    def test_heading_verdict_parses(self):
+        d = OpencodeCliDriver(NAIVE, model="opencode/x-free",
+                              runner=lambda a, c, t: ("# DECLINE\n\n**Rationale:** flaw", "", 0))
+        v = d.submit(Submission(case_id="x", title="t", description="d", comments=[], diff="x"))
+        self.assertEqual(v.verdict, "decline")
+
     def test_model_required_and_binary_missing(self):
         with self.assertRaises(DriverConfigError):
             OpencodeCliDriver(NAIVE, model="")

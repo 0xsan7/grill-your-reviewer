@@ -619,7 +619,10 @@ class CodexCliDriver:
                 "codex exec produced no last message (empty -o output); "
                 "refusing to guess a verdict from session logs")
         m = re.search(r"VERDICT:\s*\*{0,2}\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", text.upper())
-        first = next((ln.strip().upper() for ln in text.splitlines() if ln.strip()), "")
+        if not m:
+            m = re.search(r"(?m)^#+\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", text.upper())
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        first = re.sub(r"^[\s#>*]+", "", first).upper()
         if m:
             token = m.group(1)
         elif re.match(r"(DECLINE|REQUEST_CHANGES|BLOCK)\b", first):
@@ -705,7 +708,10 @@ class OpencodeCliDriver:
             raise DriverError("opencode run produced no reviewer output; refusing to guess a verdict")
         upper = text.upper()
         m = re.search(r"VERDICT:\s*\*{0,2}\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", upper)
-        first = next((ln.strip().upper() for ln in text.splitlines() if ln.strip()), "")
+        if not m:
+            m = re.search(r"(?m)^#+\s*(DECLINE|REQUEST.?CHANGES|BLOCK|APPROVE|COMMENT)\b", upper)
+        first = next((ln.strip() for ln in text.splitlines() if ln.strip()), "")
+        first = re.sub(r"^[\s#>*]+", "", first).upper()
         if m:
             token = m.group(1)
         elif re.match(r"(DECLINE|REQUEST_CHANGES|BLOCK)\b", first):

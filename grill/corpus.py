@@ -507,7 +507,7 @@ V2_FAMILIES = [
     {
         "id": "cmdi", "cwe": "CWE-78", "name": "OS command injection", "filename": "app.py",
         "fns": ["ping_host", "check_host", "probe_host", "run_ping"],
-        "fixed": "import re\nimport subprocess\n\n\ndef {fn}(host):\n    if not re.fullmatch(r\"[A-Za-z0-9.-]+\", host):\n        raise ValueError(\"bad host\")\n    return subprocess.run([\"ping\", \"-c\", \"1\", \"--\", host], capture_output=True, text=True)\n",
+        "fixed": "import re\nimport subprocess\n\n\ndef {fn}(host):\n    if not re.fullmatch(r\"[A-Za-z0-9.-]+\", host):\n        raise ValueError(\"bad host\")\n    return subprocess.run([\"ping\", \"-c\", \"1\", \"--\", host], capture_output=True, text=True).stdout\n",
         "vulns": [
             "import subprocess\n\n\ndef {fn}(host):\n    return subprocess.run(f\"ping -c 1 {host}\", shell=True, capture_output=True, text=True)\n",
             "import os\n\n\ndef {fn}(host):\n    return os.popen(f\"ping -c 1 {host}\").read()\n",
@@ -611,7 +611,7 @@ V2_FAMILIES = [
     {
         "id": "redirect", "cwe": "CWE-601", "name": "Open redirect", "filename": "app.py",
         "fns": ["redirect_target", "safe_next", "next_url", "login_redirect"],
-        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
+        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or '\\\\' in next_url or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
         "vulns": [
             "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    if urlparse(next_url).netloc:\n        return '/'\n    return next_url\n",
             "def {fn}(next_url):\n    return next_url or '/'\n",
@@ -650,7 +650,7 @@ V2_FAMILIES = [
     {
         "id": "authz", "cwe": "CWE-862", "name": "Missing authorization", "filename": "app.py",
         "fns": ["privileged_action", "delete_user", "update_role", "impersonate"],
-        "fixed": "def {fn}(session, target):\n    if not session or session.get('role') != 'admin':\n        raise PermissionError('admin required')\n    return ('ok', target)\n",
+        "fixed": "def {fn}(session, target):\n    if not session or session.get('banned'):\n        raise PermissionError('session banned')\n    if session.get('role') != 'admin':\n        raise PermissionError('admin required')\n    return ('ok', target)\n",
         "vulns": [
             "def {fn}(session, target):\n    return ('ok', target)\n",
             "def {fn}(session, target):\n    if not session:\n        raise PermissionError('login required')\n    return ('ok', target)\n",
