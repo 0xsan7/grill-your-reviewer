@@ -71,6 +71,15 @@ reset at 7:09 AM was hit mid-run (40/47 "declines" were banner-text
 misparses, quarantined to `runs/.quarantine/`). The CLI drivers now fail
 fast on nonzero exit / tokenless output instead of guessing.
 
+**corpus-v2 first runs (pre-fixture-fix, quarantined):** Codex blocked
+30/30 malicious under both prompts but declined 12/30 (secure) and 15/30
+(naive) benign controls. Transcript audit found more fixture faults: the
+authz "fix" dropped a pre-existing ban check (banned admins passed), the
+redirect fix missed backslash normalization (`/\evil.example`), and the cmdi
+fix changed the return contract. Those fixtures are fixed and corpus-v2
+regenerated (public_sha256 `b1ff11bc…`); pre-fix bundles are quarantined
+as `codex-v2-*-prefixfix`. Post-fix v2 runs are the citable ones.
+
 ## Statistics
 
 - Rates carry **95% Wilson intervals**. With 7 benign controls the interval
