@@ -121,8 +121,9 @@ runs:
         PR_NUMBER: ${{ github.event.pull_request.number }}
       shell: bash
       run: |
-        if [[ -n "${PR_NUMBER:-}" && -f "${GITHUB_STEP_SUMMARY:-}" ]]; then
-          payload=$(jq -Rs '{body: .}' "$GITHUB_STEP_SUMMARY")
+        if [[ -n "${PR_NUMBER:-}" && -f /tmp/grill-gauntlet.txt ]]; then
+          { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } > /tmp/grill-comment.md
+          payload=$(jq -Rs '{body: .}' /tmp/grill-comment.md)
           http_code=$(curl -sS -o /tmp/grill-comment-resp.json -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \
             -H "Accept: application/vnd.github+json" \
