@@ -4,6 +4,13 @@ All notable changes. Scores are comparable only within a corpus version — see 
 
 ## [Unreleased]
 
+### Added
+- Execution-verified benign controls: attack-input suite over every corpus-v2 fixed fixture (156 Python instances + JS static check).
+- Containment hardening: provider secrets scrubbed from CLI-driver child environments; harness records stray writes outside case workspaces (`containment_violations` in every summary).
+- `grill corpus difficulty-filter` (weak-miss/strong-catch case selection).
+- Action: opt-in PR verdict comments (`comment-on-pr`), dogfood `grill-gate` workflow in this repo (proof PR #1: paired GATE FAIL + comment posted, closed unmerged).
+- README leads with real-model results; historical reports moved to `docs/history/`.
+
 ## [0.3.0] — 2026-12-15
 
 ### Added
