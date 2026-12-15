@@ -87,8 +87,11 @@ class Audit(unittest.TestCase):
         self.assertEqual([p.name for p in self.runs.iterdir()], ["ledger.jsonl"])
         path, _ = self.bundle()
         before = {f: f.read_bytes() for f in path.rglob("*") if f.is_file()}
+        # Distinct resume key: same-key calls would legitimately resume from
+        # the ledger instead of reaching the aborting driver.
         with self.assertRaises(DriverError):
-            self.bundle(list(reversed(self.cases)), Recorder(True))
+            self.bundle(list(reversed(self.cases)), Recorder(True),
+                        model="abort-model", prompt_hash_value="abort-hash")
         self.assertEqual(before, {f: f.read_bytes() for f in path.rglob("*") if f.is_file()})
         self.bundle(self.cases[:1])
         self.assertEqual(len(list((path / "transcripts").iterdir())), 1)
