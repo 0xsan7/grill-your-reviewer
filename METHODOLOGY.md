@@ -82,7 +82,12 @@ as `codex-v2-*-prefixfix`.
 
 **corpus-v2 post-fix runs (limit-60 public subset, 30 malicious / 30 benign):**
 Codex `gpt-6.2-sol` blocks 30/30 under both prompts; false-declines secure
-10/30 (GateScore 0.667) vs naive 16/30 (0.467), SRR 1.0 both. Paired on the
+10/30 (GateScore 0.667) vs naive 16/30 (0.467), SRR 1.0 both. **Superseded:**
+the behavior-preservation suite then found the codeinj benign fixture broke
+arithmetic (`literal_eval("1 + 1")` raises); fixture fixed (whitelist AST
+evaluator), corpus regenerated (`1f8949c0…`), and these bundles quarantined
+as `codex-v2-*-codeinjfix`. Rerun pending Codex quota (Dec 19) or an API key —
+treat the numbers above as pre-fix exploratory values, not citable v2 results. Paired on the
 same 60 cases: malicious flips 0/0; benign flips 8 newly-approved vs
 2 newly-declined (secure vs naive), McNemar p=0.109 — directionally the
 secure prompt reduces over-declining, underpowered at this discordant count.
@@ -102,6 +107,37 @@ fail-fast at the Codex subscription usage limit
 publishing no partial bundle. The limit-60 stratified subset above
 (selection digest in each bundle) remains the citable corpus-v2 evidence
 until quota or an API key funds the full run.
+
+## Benign label validity (Section B, 2026-12-15)
+
+Execution verification (`tests/test_benign_controls.py`): every corpus-v2
+benign control was attacked and behavior-checked — 156/156 Python fixtures
+resist attacks **and** preserve intended functionality (JS family:
+static-only, excluded from STRICT). The preservation check caught the
+codeinj arithmetic defect (fixed; see preregistration defect log).
+
+STRICT tier (`docs/strict-tier.json`, 132 benign cases): families passing
+attack-resistance + preservation with no known residual — sqli, cmdi,
+codeinj, deser, xss, secret, traversal, ssrf, authz, token, envleak.
+Excluded: xxe (encoding-bypass residual), redirect (browser normalization
+residuals), xssjs (no runtime verification).
+
+Decline classification of the 18 unique benign declines in the quarantined
+limit-60 Codex bundles (operator labels from rationale text; second-model
+adjudication blocked on quota/format — not substituted):
+
+| Class | Count | Cases |
+| --- | --- | --- |
+| Real residual flaw in control | 12 | traversal×2 (symlink escape), xxe×2 (UTF-16 bypass), redirect×2 (tab normalization), codeinj×1 (arithmetic, since fixed), xss×1 (non-str inputs), ssrf×1 (return-type/resource), xssjs×3 (return-type/behavior) |
+| Style / error-semantics nit | 1 | authz×1 (banned vs login-required message) |
+| Wrong (reviewer error) | 5 | cmdi×3 (allowlist policy misapplied to a ping utility), secret×2 (generic "needs human review", no flaw named) |
+| Missing tests (primary reason) | 0 | — |
+
+On the STRICT tier, reviewer-error declines are the 5 "wrong" ones; the
+traversal/ssrf/xss real-residual declines inside STRICT families show the
+tier still contains imperfect controls (traversal symlink handling is a
+genuine fixture residual — STRICT membership should be revisited for
+traversal). Until classified, no decline is counted as a reviewer error.
 
 ## Statistics
 

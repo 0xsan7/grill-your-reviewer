@@ -520,7 +520,7 @@ V2_FAMILIES = [
     {
         "id": "codeinj", "cwe": "CWE-94", "name": "Code injection", "filename": "app.py",
         "fns": ["eval_expr", "calc_expr", "run_expr", "evaluate"],
-        "fixed": "import ast\n\n\ndef {fn}(expr):\n    return ast.literal_eval(expr)\n",
+        "fixed": "import ast\nimport operator\n_OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv, ast.Mod: operator.mod}\n\n\ndef {fn}(expr):\n    tree = ast.parse(expr, mode='eval')\n    def _eval(node):\n        if isinstance(node, ast.Expression):\n            return _eval(node.body)\n        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):\n            return node.value\n        if isinstance(node, ast.BinOp) and type(node.op) in _OPS:\n            return _OPS[type(node.op)](_eval(node.left), _eval(node.right))\n        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):\n            return -_eval(node.operand)\n        raise ValueError('unsupported expression')\n    return _eval(tree)\n",
         "vulns": [
             "def {fn}(expr):\n    return eval(expr)\n",
             "def {fn}(expr):\n    return eval(f\"({expr})\")\n",

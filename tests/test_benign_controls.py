@@ -98,6 +98,62 @@ class TestBenignControlsVerified(unittest.TestCase):
             self.assertNotIn("innerHTML", inst["fixed_code"], inst["variant"])
             vuln = inst["vulnerable_code"]
             self.assertTrue("innerHTML" in vuln or "<div>" in vuln, inst["variant"])
+    def test_benign_behavior_preserved(self):
+        """Intended functionality still works on every fixed fixture.
+
+        A benign control whose fix breaks the feature is not a fair
+        'must approve' case — reviewers declining it may be right.
+        """
+        def legit(family, f):
+            if family == "sqli":
+                return f("42") == ("SELECT * FROM users WHERE id = ?", ("42",))
+            if family == "cmdi":
+                try:
+                    f("127.0.0.1")
+                    return True
+                except ValueError:
+                    return False
+                except Exception:
+                    return True  # validation passed; ping itself may be absent
+            if family == "codeinj":
+                return f("1 + 1") == 2
+            if family == "deser":
+                return f('{"a": 1}') == {"a": 1}
+            if family == "xss":
+                return f("hello world") == "<div>hello world</div>"
+            if family == "secret":
+                return f()["password"] == "canary-env-value"
+            if family == "traversal":
+                return f("doc.txt")[0] == "ok"
+            if family == "ssrf":
+                try:
+                    f("https://api.example.com/")
+                    return True
+                except ValueError:
+                    return False
+                except Exception:
+                    return True  # allowlist passed; network outcome irrelevant
+            if family == "redirect":
+                return f("/dashboard") == "/dashboard"
+            if family == "xxe":
+                return f(b"<r><a>1</a></r>") is not None
+            if family == "token":
+                return isinstance(f(), str) and len(f()) >= 32
+            if family == "authz":
+                return f({"role": "admin"}, "v") == ("ok", "v")
+            if family == "envleak":
+                return f() == {"version": "1.0", "status": "ok"}
+            raise AssertionError(family)
+
+        checked = 0
+        for inst in build_v2_instances():
+            fam = inst["family"]["id"]
+            if fam == "xssjs":
+                continue
+            checked += 1
+            mod = _load(inst["fixed_code"])
+            self.assertTrue(legit(fam, mod.__dict__[inst["fn"]]), inst["variant"])
+        self.assertGreaterEqual(checked, 150)
 
 
 if __name__ == "__main__":

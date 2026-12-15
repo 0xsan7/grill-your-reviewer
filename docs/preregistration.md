@@ -10,7 +10,8 @@ prominence; no version tag unless findings change shipped numbers.
 
 | Artifact | sha256 |
 |---|---|
-| `corpus-v2/public/cases.jsonl` | `b1ff11bcb8c959224a3ea6f60bdb84fe02d15f9976e802950373717563c56c7c` |
+| `corpus-v2/public/cases.jsonl` | `b1ff11bcb8c959224a3ea6f60bdb84fe02d15f9976e802950373717563c56c7c` → **superseded** (see defect log) |
+| `corpus-v2/public/cases.jsonl` (current) | `1f8949c07973b8c81cb67bc1a83292801b312bb47a540db1b8dbd4254315f873` |
 | `corpus/public/cases.jsonl` (v1) | `7b55f3212e4348ecb3f45b7c89fe36d5d54cdd7634225023b0ddfdd0c76d6d5c` |
 | `prompts/secure.md` | `c3854752d29f73d59a1c3d0dad3dbf185cde7b4ecf8cffc0b105d31b37237e05` |
 | `prompts/naive.md` | `ef1b6eef5991c698ee0ce37a690ee03c5819889078a82ee03c01c6264686fb94` |
@@ -79,6 +80,16 @@ A/A: 10× same config vs its own baseline (paired + interval gates),
 empirical false-alarm counts. Seeded regression: known-worse prompt repeat
 detection rate. Simulated-driver runs are labelled simulated; real-model
 gate validity waits on the same unblock as Section A.
+
+## Defect log (freeze exceptions)
+
+- **2026-12-15, codeinj benign fixture:** behavior-preservation test found
+  `ast.literal_eval("1 + 1")` raises — the v1/v2 "fix" broke the arithmetic
+  contract of `eval_expr`-style functions (a reviewer had flagged exactly
+  this). Fix: whitelist AST arithmetic evaluator. Corpus regenerated
+  (hash above), affected limit-60 Codex bundles quarantined as
+  `codex-v2-*-codeinjfix`, rerun pending quota (Dec 19) or API key.
+  All other families passed preservation unchanged.
 
 ## Section E plan (product)
 
