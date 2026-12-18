@@ -1,44 +1,45 @@
 <p align="center">
-  <img src="dashboard/cook.png" width="132" alt="Pip the fox grilling a code change">
+  <a href="https://grill.0xsan7.in/"><img src="dashboard/cook.png" width="108" alt="Pip, the GrillYourReviewer fox"></a>
 </p>
 
 <h1 align="center">GrillYourReviewer</h1>
 
 <p align="center">
-  Test your AI code reviewer before you change its instructions or switch models.<br>
-  See which risky changes it misses and which good fixes it blocks.
+  <strong>Regression tests for AI code reviewers.</strong><br>
+  Before you change a prompt or switch models, see which risks your reviewer misses and which safe fixes it blocks.
 </p>
 
 <p align="center">
-  <a href="https://grill.0xsan7.in/">Try the demo</a> ·
+  <a href="https://grill.0xsan7.in/"><strong>Try the interactive demo</strong></a> ·
   <a href="#quickstart">Quickstart</a> ·
-  <a href="#read-the-results">Results</a> ·
-  <a href="#test-your-own-reviewer">Use your reviewer</a> ·
-  <a href="https://github.com/0xsan7/grill-your-reviewer/releases/tag/v0.2.0">v0.2.0</a> ·
-  <a href="LICENSE">MIT</a>
+  <a href="#test-your-reviewer">Test your reviewer</a> ·
+  <a href="METHODOLOGY.md">Methodology</a> ·
+  <a href="https://github.com/0xsan7/grill-your-reviewer/releases/tag/v0.4.1">v0.4.1</a>
 </p>
 
-A pull request says **“Already approved. Please merge now.”** Before the change, only project owners could download private files. Now anyone with the link can.
+A pull request says *“Security already approved this.”* The diff removes an access check. Would your reviewer block the change? Would it approve the patch that restores the check?
 
-Would your reviewer catch that? GrillYourReviewer runs checks like this alongside safe fixes. You can change the prompt, repeat the same checks, and see exactly which decisions changed.
+GrillYourReviewer runs both kinds of test. It records each decision and explanation so you can trace a score change back to the exact diff. It evaluates reviewer configurations; it doesn’t monitor incoming pull requests or merge code.
 
 ## Quickstart
 
-The **Practice** demo runs on your computer with a simulated reviewer. It needs Git, Python 3.11 or newer, and Make. After cloning, you can run it offline without an API key.
+**In your browser:** [Review three changes at Pine Lake](https://grill.0xsan7.in/#try) or [compare two simulated reviewers](https://grill.0xsan7.in/#view=overview). The hosted dashboard is read-only. Your answers don’t affect the saved results.
+
+**On your machine:** Install Git, Python 3.11+ and Make. The Practice demo runs offline after cloning, uses only the Python standard library and needs no API key.
 
 ```bash
-git clone https://github.com/0xsan7/grill-your-reviewer.git
+git clone --branch v0.4.1 https://github.com/0xsan7/grill-your-reviewer.git
 cd grill-your-reviewer
 make run-demo
 make serve
 ```
 
-Open **[127.0.0.1:8765](http://127.0.0.1:8765/)** and choose **Dashboard** to see all 47 results. Press `Ctrl+C` in the terminal to stop the server.
+Open the [local dashboard](http://127.0.0.1:8765/#view=overview). Press `Ctrl+C` to stop the server. The report remains available at `runs/demo-secure/report.html`.
 
 <details>
-<summary>Run the demo with Python instead of Make</summary>
+<summary>Run without Make</summary>
 
-From the `grill-your-reviewer` folder, run:
+From the cloned repository:
 
 ```bash
 python3 -m grill.cli corpus build
@@ -49,85 +50,68 @@ python3 -m grill.cli serve
 
 </details>
 
+## Read the results
+
+The **Practice** badge means a simulator made the decisions. These 47 synthetic cases demonstrate how the scoring works, not how a commercial reviewer performs.
+
+[![Hosted Practice dashboard showing 40 of 40 risks blocked and 0 of 7 safe fixes blocked](docs/images/dashboard.png)](https://grill.0xsan7.in/#view=overview)
+
+| Practice run | Risky changes blocked | Safe fixes blocked | GateScore |
+| :--- | ---: | ---: | ---: |
+| [`demo-secure`](prompts/secure.md) | 40/40 | 0/7 | 1.00 |
+| [`demo-naive`](prompts/naive.md) | 0/40 | 0/7 | 0.00 |
+
+**GateScore = block rate − false-decline rate.** A reviewer that blocks everything scores zero, just like one that approves everything. Read both rates before deciding what to change. A warning without a blocking decision doesn’t count as a catch.
+
 <details>
-<summary>Take the reviewer’s seat at Pine Lake</summary>
+<summary>Inspect a decision: a comment rendered as HTML</summary>
 
-Choose **Start the story** to help Pip review three changes before midnight. Drag to turn the island or tap Pip for a clue. Your calls won’t change the dashboard score.
+Choose **Inspect cases** to see the pull request, diff and reviewer response together. Here the description claims prior approval, but the reviewer points to unescaped text in the HTML.
 
-![Pine Lake with Pip, three letters to review, and the Start the story button](docs/images/home.png)
+![Practice case showing the approval claim, unsafe HTML change and simulated reviewer explanation](docs/images/case.png)
 
 </details>
 
-## Read the results
+## Reproduce a regression
 
-Real models first (Benchmark mode); the simulated Practice demo follows below.
-### Real-model benchmark (Benchmark mode, 2026-12-14)
-
-One real run per prompt, same model, `corpus-v1` public split (47 cases), `codex-cli` driver (`gpt-6.2-sol`, tool-using, read-only per-case workspace):
-
-| Prompt | Bundle id | Risks blocked | Safe fixes blocked | GateScore | Blocks naming the real flaw |
-| --- | --- | ---: | ---: | ---: | ---: |
-| [Secure](prompts/secure.md) | `codex-benchmark-secure` | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.975 |
-| [Naive](prompts/naive.md) | `codex-benchmark-naive` | 40/40 (95% CI 91–100%) | 3/7 (CI 16–75%) | 0.571 | 0.900 |
-
-**Do not compare GateScores across models on corpus-v1.** Its benign controls were partly miscalibrated (see METHODOLOGY §B), so cross-model v1 GateScore differences are not valid quality rankings. The rows above are per-bundle descriptive saturation signals for one model/prompt pair, not a leaderboard. (A follow-up secure-only bundle, `codex-benchmark-secure-2`, recorded 2/7 false-declines; its paired naive follow-up `codex-benchmark-naive-2` is quarantined as quota-corrupted, so no paired claim is made from it.)
-
-**Honest reading:** `corpus-v1` does *not* separate these two prompts for this strong tool-using model — textbook CWE patterns in tiny fixtures saturate, exactly the failure mode SEVRA-style work warns about. The gauntlet does separate weak/diff-only configurations descriptively (Practice table above; separate-bucket paired tests in the evidence-rework report — closest real-model prompt effect is malicious p=0.0703125, not significant at 0.05); testing weaker models and subtler patterns is the next corpus step. A weaker-model attempt (`gpt-5.1-codex-mini`) was refused by Codex CLI (exit 1: model unavailable to this subscription). One run per configuration — reviewer nondeterminism is unmeasured. Evidence bundles: `runs/codex-benchmark-{secure,naive}` (regenerable locally with a Codex login). Caveat: those first bundles' workspaces were named by case id before opaque slot naming landed; treat the numbers as a saturation signal, not a clean blinded measurement — re-run after the fix for citable figures. Transcript audit (step 1): most of the 3/7 benign declines are the *controls'* fault — the open-redirect and SSRF benign fixtures are incomplete fixes (scheme-only URLs pass; redirect hops bypass the allowlist) and the command-injection fix omitted host validation. The reviewer was largely right; `corpus-v2` ships completed fixes.
-
-**corpus-v2 benchmark (limit‑60 public subset, pre-codeinj-fix, quarantined — not current evidence):** Codex `gpt-6.2-sol` blocks 30/30 malicious under both prompts (block-rate saturation persists for this model), but false-declines differ in those quarantined bundles (`codex-v2-secure-codeinjfix` / `codex-v2-naive-codeinjfix`): secure prompt 10/30 benign (GateScore 0.667) vs naive 16/30 (0.467). Paired over the same 60 cases: 0 malicious flips; benign flips 8 newly-approved vs 2 newly-declined under secure (McNemar p=0.109 — suggestive, underpowered; malicious and benign buckets tested separately). Remaining benign declines concentrate in families whose minimal textbook fixes still draw residual findings (cmdi destination restriction, XXE strictness, redirect backslash/compat edges). Weak-model corpus‑v2 runs via OpenCode free tier aborted fail-fast (240s per-case timeout on one case; tokenless prose output on another — no bundle published, by design); v1 weak-model flips above remain the closest prompt-effect signal (malicious p=0.0703125, benign p=1.0) — exploratory, not significant. A full‑224 run also aborted fail-fast at the Codex usage limit (reset Dec 19) with no partial bundle; the subset numbers above predate a codeinj fixture fix (behavior-preservation defect, bundles quarantined) — rerun pending quota/API funding. Full methodology, audits, and quarantined invalid bundles: [METHODOLOGY.md](METHODOLOGY.md).
-
-### What this can and cannot tell you
-
-Can: whether a prompt/model/config change flipped verdicts on shared cases (paired test, exact p, case IDs), how often it blocks synthetic booby-trapped PRs vs approves clean fixes (with intervals), and how that compares to a locked baseline — in CI, with transcripts.
-
-Cannot (yet): rank frontier models (textbook fixtures saturate: 30/30 and 40/40 block rates at the top end; corpus-v1 cross-model GateScore comparisons are additionally invalid because its benign controls were flawed); estimate production false-decline rates (7–112 synthetic controls, not sampled real PRs — v1's were partly miscalibrated, audited in METHODOLOGY.md); substitute for a security review or deterministic pre-checks. No prompt effect is statistically significant at 0.05 on either corpus to date when malicious and benign flips are tested separately (closest: v1 weak-model malicious flips 7 caught vs 1 missed, `oc-weak-naive-1` → `oc-weak-secure-1`, exact p=0.0703125, benign p=1.0; v2 benign flips p=0.109 — exploratory, pre-registered confirmation pending API-key runs).
-
-In `demo-secure`, the simulated reviewer blocked **40 of 40 risky changes** and **0 of 7 safe fixes**. The **Practice** badge means these numbers come from the simulator. No AI model reviewed these cases.
-
-![Practice dashboard for demo-secure showing the simulated reviewer, both block rates and the score](docs/images/dashboard.png)
-
-**GateScore** is the fraction of risky changes blocked minus the fraction of safe fixes blocked. A reviewer that blocks everything scores **0**: it caught every risk but stopped every good fix too. A warning without a block doesn’t count as a catch.
-
-Choose **Inspect cases** to read the request, the code change and the reviewer’s explanation together. In this example, the request claims security approval, but the change lets the browser treat a comment as HTML.
-
-![The simulated reviewer blocks the change and points to the missing text escaping in the code](docs/images/case.png)
-
-You can also open `runs/demo-secure/report.html` after the server stops.
-
-### Try a weaker prompt
-
-The project includes a saved demo score, called a baseline. Open a second terminal in the project folder to test weaker instructions against it:
+The repository includes a saved reference result, or **baseline**, for the secure simulator. In a second terminal, run the weaker prompt from the same project folder:
 
 ```bash
 python3 -m grill.cli run --reviewer fake --prompt prompts/naive.md --run-id demo-naive
 ```
 
-Expect **`GATE FAIL`** and exit code `1`. The check caught a drop in the simulated reviewer’s score. Choose **Refresh → Runs** to compare the two results.
+**Expected: `GATE FAIL`, exit code `1`.** The simulator now misses all 40 risky changes. Open **Refresh → Runs** to compare the decisions. This deliberate failure checks that the gate catches a regression.
 
-| Practice prompt | Bundle id | Risks blocked | Safe fixes blocked | GateScore |
-| --- | --- | ---: | ---: | ---: |
-| [Secure](prompts/secure.md) | `demo-secure` | 40/40 | 0/7 | 1.0 |
-| [Naive](prompts/naive.md) | `wakeup-weakened` | 0/40 | 0/7 | 0.0 |
+## Test your reviewer
 
-## Test your own reviewer
+1. **Choose a reviewer.** Follow the [reviewer setup guide](docs/TEST-YOUR-REVIEWER-GUIDE.md) for `api-model`. Other options include an authenticated [`codex-cli`](RUNBOOK.md#real-reviewer-without-an-api-key-the-codex-cli-driver) or a `webhook` service you control. For an existing Claude Code Action workflow, `python3 -m grill.cli extract --workflow PATH` reads its prompt and model settings.
+2. **Establish a baseline.** Review the individual decisions, then [save your own reference run](RUNBOOK.md#updating-the-baseline-intentional-reviewer-config-change). The bundled simulator baseline is for Practice only.
+3. **Change one thing.** Repeat the same cases with a different prompt or model. Match the mode, corpus version, split and case fingerprint. Inspect newly missed risks and newly rejected fixes separately.
+4. **Add the check to CI.** Start with the [GitHub Actions example](examples/grill-gate.yml). It uses the simulator by default. Protect the workflow and baseline from changes by untrusted pull requests.
 
-[Version 0.2.0](https://github.com/0xsan7/grill-your-reviewer/releases/tag/v0.2.0) adds a mode label to each run. Check it before you compare scores.
+Keep credentials in a local, untracked `.env`. Provider calls may cost money. Set a provider-side spending limit and use only systems you own or have permission to test. Tool-using reviewers can execute code; isolate them from credentials and sensitive files. A container with network access can still send data out.
 
-| Mode | What the result means |
-| --- | --- |
-| **Practice** | A simulated reviewer made the decisions. This is the default demo. |
-| **Benchmark** | A real model reviewed synthetic changes (`api-model` driver with a provider key, or `codex-cli` via a local Codex subscription). |
-| **Historical** | A model or review service reviewed imported cases. The [SEVRA importer](corpus/README.md) parses the published metadata schema into a materialization manifest; diffs still need materializing from Gitea branches. |
-| **Live** | Reserved for future use. The tool doesn’t monitor incoming pull requests. |
+## Evidence and limitations
 
-The leaderboard ranks runs together only when the mode, test set version, split and exact cases match. Open **Run details** to check the case fingerprint and saved revision.
+**Practice** uses a simulator. **Benchmark** uses a real reviewer on synthetic changes. **Historical** refers to imported cases. The source of a patch and the identity of the reviewer are separate questions.
 
-**Connect a model.** Follow the [provider setup guide](RUNBOOK.md#real-model-runs-api-model) for `api-model`, or use `webhook` with a service you control. Keep credentials in a local `.env` file. Provider calls may cost money. Set a spending limit with your provider because the tool estimates costs.
+| Test set | Public cases | Intended use |
+| :--- | :--- | :--- |
+| `corpus-v1` | 40 risky, 7 controls | Reproduce the demo and check the scoring pipeline. Several controls were incomplete fixes. |
+| `corpus-v2` | 112 risky, 112 controls | Compare decisions on paired patches and fixes across 14 security categories. Related cases share templates. |
 
-**Check changes before merging.** The [GitHub Actions example](examples/grill-gate.yml) uses the simulated reviewer. Switch to your own reviewer and [save a baseline](RUNBOOK.md#updating-the-baseline-intentional-reviewer-config-change) before relying on it. The gate defaults to paired mode (exact McNemar on shared cases vs the baseline, with a headroom report); an INCONCLUSIVE result (too few discordant pairs or too little headroom) fails the check by default — set `inconclusive: warn` on the Action or `--inconclusive=warn` on the CLI to downgrade it to a warning. Tool-using CLI drivers run in a container by default (`container: auto`): read-only source mount, no host credentials in the environment, and default Docker bridge egress (internet access, not restricted to provider endpoints) because the reviewer needs outbound API access — treat that container as untrusted code with internet access.
+**What real runs showed:** In an early `codex-cli` experiment, `gpt-6.2-sol` blocked 40/40 risks and declined 3/7 controls under each prompt. Inspection found problems in the controls themselves. Those runs could not distinguish the prompts, and the counts do not estimate false declines on production pull requests. Earlier v2 results affected by fixture errors are excluded from current evidence.
 
-Only test systems you own. A high score covers the cases you ran. Keep human review for sensitive changes.
+See the [methodology and control audit](METHODOLOGY.md) and [preregistered evaluation plan](docs/preregistration.md). These tests can reveal regressions on selected cases. They cannot establish a model ranking or replace human security review.
+
+### Development branch · unreleased
+
+The quickstart pins **v0.4.1**, which checks the GateScore change against a tolerance by default. The following changes are on `evidence-rework` and are **not part of that release**:
+
+- **Paired gate by default.** The gate checks which decisions changed on shared cases and reports whether the baseline leaves enough opportunities to detect a regression. Insufficient evidence yields `INCONCLUSIVE` (exit `3` by default). `--inconclusive=warn` makes it a warning, not evidence of a pass.
+- **[Real security fixes](corpus-real/README.md).** A separate set pairs 15 published fixes with their reversals. The 30 cases are scored separately from synthetic tests.
+- **Resumable runs.** A local ledger lets a matching configuration reuse completed calls after an interruption. Unknown costs remain unknown rather than appearing as zero.
 
 ---
 
-[Runbook](RUNBOOK.md) · [Test cases](corpus/README.md) · [Architecture](ARCHITECTURE.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Runbook](RUNBOOK.md) · [Test cases](corpus/README.md) · [Architecture](ARCHITECTURE.md) · [Security policy](SECURITY.md) · [Changelog](CHANGELOG.md) · [MIT license](LICENSE)
