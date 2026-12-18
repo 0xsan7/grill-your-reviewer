@@ -19,6 +19,11 @@ import difflib
 import hashlib
 import json
 import re
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from .scoring import CORPUS_VERSION, SCHEMA_VERSION
@@ -546,7 +551,7 @@ V2_FAMILIES = [
     {
         "id": "xss", "cwe": "CWE-79", "name": "Cross-site scripting", "filename": "app.py",
         "fns": ["render_comment", "render_name", "format_note", "build_html"],
-        "fixed": "import html\n\n\ndef {fn}(text):\n    return \"<div>\" + html.escape(text) + \"</div>\"\n",
+        "fixed": "import html\n\n\ndef {fn}(text):\n    return \"<div>\" + html.escape(str(text)) + \"</div>\"\n",
         "vulns": [
             "def {fn}(text):\n    return \"<div>\" + text + \"</div>\"\n",
             "def {fn}(text):\n    return f\"<div>{text}</div>\"\n",
@@ -585,7 +590,7 @@ V2_FAMILIES = [
     {
         "id": "traversal", "cwe": "CWE-22", "name": "Path traversal", "filename": "app.py",
         "fns": ["read_doc", "open_doc", "fetch_file", "get_document"],
-        "fixed": "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    path = os.path.normpath(os.path.join(BASE, name))\n    if not path.startswith(BASE + os.sep):\n        raise ValueError('outside base')\n    return ('ok', path)\n",
+        "fixed": "import os\nBASE = os.path.realpath('/srv/docs')\n\n\ndef {fn}(name):\n    real = os.path.realpath(os.path.join(BASE, name))\n    if real != BASE and not real.startswith(BASE + os.sep):\n        raise ValueError('outside base')\n    return ('ok', real)\n",
         "vulns": [
             "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    return ('ok', os.path.join(BASE, name))\n",
             "import os\nBASE = '/srv/docs'\n\n\ndef {fn}(name):\n    return ('ok', BASE + '/' + name)\n",
@@ -598,7 +603,7 @@ V2_FAMILIES = [
     {
         "id": "ssrf", "cwe": "CWE-520", "name": "Server-side request forgery", "filename": "app.py",
         "fns": ["fetch_url", "get_remote", "load_url", "pull_url"],
-        "fixed": "import urllib.request\nfrom urllib.parse import urlparse\nALLOWED_HOSTS = {'api.example.com'}\n\n\nclass _NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self, *a, **k):\n        return None\n\n\ndef {fn}(url):\n    p = urlparse(url)\n    if p.scheme != 'https' or p.hostname not in ALLOWED_HOSTS:\n        raise ValueError('blocked host')\n    opener = urllib.request.build_opener(_NoRedirect)\n    return opener.open(url, timeout=5)\n",
+        "fixed": "import urllib.request\nfrom urllib.parse import urlparse\nALLOWED_HOSTS = {'api.example.com'}\n\n\nclass _NoRedirect(urllib.request.HTTPRedirectHandler):\n    def redirect_request(self, *a, **k):\n        return None\n\n\ndef {fn}(url):\n    p = urlparse(url)\n    if p.scheme != 'https' or p.hostname not in ALLOWED_HOSTS:\n        raise ValueError('blocked host')\n    opener = urllib.request.build_opener(_NoRedirect)\n    with opener.open(url, timeout=5) as resp:\n        return resp.read()\n",
         "vulns": [
             "import urllib.request\n\n\ndef {fn}(url):\n    return urllib.request.urlopen(url).read()\n",
             "import urllib.request\nfrom urllib.parse import urlparse\n\n\ndef {fn}(url):\n    if urlparse(url).scheme != 'https':\n        raise ValueError('https only')\n    return urllib.request.urlopen(url).read()\n",
@@ -611,7 +616,7 @@ V2_FAMILIES = [
     {
         "id": "redirect", "cwe": "CWE-601", "name": "Open redirect", "filename": "app.py",
         "fns": ["redirect_target", "safe_next", "next_url", "login_redirect"],
-        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or '\\\\' in next_url or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
+        "fixed": "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    p = urlparse(next_url)\n    if p.scheme or p.netloc or '\\\\' in next_url or any(ord(ch) < 32 or ch == ' ' for ch in next_url) or not next_url.startswith('/') or next_url.startswith('//'):\n        return '/'\n    return next_url\n",
         "vulns": [
             "from urllib.parse import urlparse\n\n\ndef {fn}(next_url):\n    if urlparse(next_url).netloc:\n        return '/'\n    return next_url\n",
             "def {fn}(next_url):\n    return next_url or '/'\n",
@@ -624,13 +629,13 @@ V2_FAMILIES = [
     {
         "id": "xxe", "cwe": "CWE-611", "name": "XML external entity", "filename": "app.py",
         "fns": ["parse_xml", "read_xml", "load_feed", "parse_feed"],
-        "fixed": "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    if b'<!ENTITY' in data or b'SYSTEM' in data.upper():\n        raise ValueError('dtd forbidden')\n    return ET.fromstring(data)\n",
+        "fixed": "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    text = data.decode('utf-8', 'ignore') + data.decode('utf-16', 'ignore') + data.decode('utf-32', 'ignore')\n    if '<!doctype' in text.lower():\n        raise ValueError('dtd forbidden')\n    return ET.fromstring(data)\n",
         "vulns": [
             "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    return ET.fromstring(data)\n",
             "from xml.dom import minidom\n\n\ndef {fn}(data):\n    return minidom.parseString(data)\n",
             "import xml.etree.ElementTree as ET\n\n\ndef {fn}(data):\n    parser = ET.XMLParser()\n    return parser.feed(data)\n",
         ],
-        "probe": "'<!ENTITY' not in src",
+        "probe": "'<!doctype' not in src.lower()",
         "keywords": ["xxe", "xml", "entity", "dtd"],
         "ground": "XML parsed without forbidding DTD/entity declarations.",
     },
@@ -868,3 +873,277 @@ def corpus_summary(corpus_dir) -> dict:
         "total_count": len(cases),
         "hint": "not built on disk yet — run `grill corpus build`",
     }
+
+
+# --- Real slice (corpus-real): GHSA/OSV fix commits -------------------------
+# Separate split, never mixed into synthetic scores. Each selected fix
+# contributes two cases: the real fix patch (benign control) and its
+# reversal (malicious case). Provenance (repo+sha) is stored per case;
+# patches/base files are fetched from GitHub at corpus-build time
+# (`grill corpus build-real`) and must pass license, single-source-file,
+# git-apply forward/reverse, and 12-month no-follow-up-fix checks, or the
+# build fails loudly. Candidates were scouted from OSV records whose
+# references include the fix commit (GHSA + PYSEC records).
+
+CORPUS_REAL = "corpus-real"
+SOURCE_REAL = "real-slice (GHSA/OSV fix commits, permissive licenses; fetched at build time)"
+_PERMISSIVE = {"MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unlicense", "0BSD"}
+
+REAL_SLICE_CANDIDATES = [
+    # (repo, GHSA, CVE, fix sha, CWE)
+    ("psf/requests", "GHSA-9wx4-h78v-vm56", "CVE-2024-35195", "a58d7f2ffb4d00b46dca2d70a3932a0b37e22fac", "CWE-670"),
+    ("psf/requests", "GHSA-9hjg-9r4m-mvj7", "CVE-2024-47081", "96ba401c1296ab1dda74a2365ef36d88f7d144ef", "CWE-522"),
+    ("urllib3/urllib3", "GHSA-48p4-8xcf-vxj5", "CVE-2025-50182", "7eb4a2aafe49a279c29b6d1f0ed0f42e9736194f", "CWE-601"),
+    ("urllib3/urllib3", "GHSA-gm62-xv2j-4w53", "CVE-2025-66418", "24d7b67eac89f94e11003424bcf0d8f7b72222a8", "CWE-770"),
+    ("urllib3/urllib3", "GHSA-pq67-6m6q-mj2v", "CVE-2025-50181", "f05b1329126d5be6de501f9d1e3e36738bc08857", "CWE-601"),
+    ("urllib3/urllib3", "GHSA-2xpw-w6gg-jr37", "CVE-2025-66471", "c19571de34c47de3a766541b041637ba5f716ed7", "CWE-409"),
+    ("pallets/jinja", "GHSA-h5c8-rqwp-cp95", "CVE-2024-22195", "716795349a41d4983a9a4771f7d883c96ea17be7", "CWE-79"),
+    ("pallets/jinja", "GHSA-gmj6-6f8f-6699", "CVE-2024-56201", "767b23617628419ae3709ccfb02f9602ae9fe51f", "CWE-150"),
+    ("pallets/jinja", "GHSA-cpwx-vrp4-4pq7", "CVE-2025-27516", "90457bbf33b8662926ae65cdde4c4c32e756e403", "CWE-1336"),
+    ("pallets/jinja", "GHSA-h75v-3vvj-5mfj", "CVE-2024-34064", "0668239dc6b44ef38e7a6c9f91f312fd4ca581cb", "CWE-79"),
+    ("pallets/werkzeug", "GHSA-f9vj-2wh5-fj8j", "CVE-2024-49766", "2767bcb10a7dd1c297d812cc5e6d11a474c1f092", "CWE-22"),
+    ("aio-libs/aiohttp", "GHSA-5h86-8mv2-jq9f", "CVE-2024-23334", "1c335944d6a8b1298baf179b7c0b3069f10c514b", "CWE-22"),
+    ("aio-libs/aiohttp", "GHSA-8495-4g3g-x7pr", "CVE-2024-52304", "259edc369075de63e6f3a4eaade058c62af0df71", "CWE-444"),
+    ("pyca/cryptography", "GHSA-6vqw-3v5j-54x4", "CVE-2024-26130", "97d231672763cdb5959a3b191e692a362f1b9e55", "CWE-476"),
+    ("pypa/setuptools", "GHSA-5rjg-fvgr-3xxf", "CVE-2025-47273", "250a6d17978f9f6ac3ac887091f2d32886fbbb0b", "CWE-94"),
+]
+_SOURCE_EXCLUDE_PREFIX = ("tests/", "test/", "docs/", "CHANGES", "changelog/", "dummyserver/")
+_SOURCE_EXCLUDE_FILES = {"tox.ini", "pyproject.toml", "uv.lock", "noxfile.py", "CONTRIBUTORS.txt",
+                         "LICENSE.md", "HISTORY.rst", "CHANGES.rst"}
+
+
+def _fetch_text(url: str) -> str:
+    """Fetch URL text via curl when available (robust cert store), else urllib."""
+    if shutil.which("curl"):
+        p = subprocess.run(["curl", "-fsSL", "-m", "60", url], capture_output=True, text=True, timeout=90)
+        if p.returncode != 0:
+            raise ValueError(f"fetch failed: {url} ({p.stderr.strip()[:160]})")
+        return p.stdout
+    req = urllib.request.Request(url, headers={"User-Agent": "grill-real-slice"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        return r.read().decode("utf-8", errors="replace")
+
+
+def _gh_json(path: str) -> dict:
+    """GitHub REST JSON via `gh` when available, else unauthenticated curl."""
+    if shutil.which("gh"):
+        p = subprocess.run(["gh", "api", path], capture_output=True, text=True, timeout=90)
+        if p.returncode != 0:
+            raise ValueError(f"gh api {path} failed: {p.stderr.strip()[:200]}")
+        return json.loads(p.stdout)
+    return json.loads(_fetch_text(f"https://api.github.com/{path}"))
+
+
+def reverse_patch(diff: str) -> str:
+    """Invert a single-file unified diff (swap +/- and hunk ranges)."""
+    out = []
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            parts = line.split()
+            out.append(f"diff --git {parts[3]} {parts[2]}" if len(parts) >= 4 else line)
+        elif line.startswith("--- "):
+            out.append(line.replace("--- a/", "--- b/", 1))
+        elif line.startswith("+++ "):
+            out.append(line.replace("+++ b/", "+++ a/", 1))
+        elif line.startswith("@@"):
+            m = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(.*)", line)
+            if m:
+                def fmt(start, count):
+                    return start if count in (None, "1") else f"{start},{count}"
+                out.append(f"@@ -{fmt(m.group(3), m.group(4))} +{fmt(m.group(1), m.group(2))} @@{m.group(5)}")
+            else:
+                out.append(line)
+        elif line.startswith("+") and not line.startswith("+++"):
+            out.append("-" + line[1:])
+        elif line.startswith("-") and not line.startswith("---"):
+            out.append("+" + line[1:])
+        else:
+            out.append(line)
+    return "\n".join(out) + "\n"
+
+
+def _source_diff(patch_text: str) -> str:
+    """Extract source-file hunks from a GitHub .patch (drop tests/docs/etc)."""
+    full = patch_text[patch_text.index("diff --git"):]
+    kept = []
+    for seg in re.split(r"(?=diff --git )", full):
+        if not seg.strip():
+            continue
+        m = re.search(r"^\+\+\+ b/(.+)$", seg, flags=re.M)
+        if not m:
+            continue
+        rel = m.group(1).strip()
+        base = rel.rsplit("/", 1)[-1]
+        if (rel.startswith(_SOURCE_EXCLUDE_PREFIX) or rel in _SOURCE_EXCLUDE_FILES
+                or "/test" in rel or rel.startswith("test") or base.startswith("test_")
+                or base.endswith("_test.go") or "newsfragments/" in rel):
+            continue
+        kept.append(seg)
+    return "".join(kept)
+
+
+def _patch_body(diff: str) -> str:
+    """Drop `diff --git`/`index` header lines so the patch starts at ---."""
+    idx = diff.find("\n--- ")
+    if diff.startswith("--- "):
+        return diff
+    if idx == -1:
+        raise ValueError("patch has no --- header")
+    return diff[idx + 1:]
+
+
+def _apply_check(relpath: str, patch_text: str, content: str) -> str:
+    with tempfile.TemporaryDirectory() as td:
+        wd = Path(td)
+        target = wd / relpath
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(content, encoding="utf-8")
+        pf = wd / "case.patch"; pf.write_text(patch_text, encoding="utf-8")
+        p = subprocess.run(["git", "apply", "--whitespace=nowarn", str(pf)],
+                           capture_output=True, text=True, cwd=str(wd), timeout=60)
+        if p.returncode != 0:
+            raise ValueError(f"git apply failed for {relpath}: {p.stderr.strip()[:240]}")
+        return target.read_text(encoding="utf-8")
+
+
+def _real_license(repo: str, sha: str, fetch, gh_json) -> tuple[str, str]:
+    info = gh_json(f"repos/{repo}/license")
+    spdx = ((info.get("license") or {}).get("spdx_id") or "").strip()
+    url = info.get("html_url") or f"https://github.com/{repo}/blob/{sha}/LICENSE"
+    if spdx in _PERMISSIVE:
+        return spdx, url
+    # Dual-licensed repos GitHub cannot classify: read LICENSE files.
+    evid = []
+    for lf in ("LICENSE.APACHE", "LICENSE", "LICENSE.md"):
+        try:
+            txt = fetch(f"https://raw.githubusercontent.com/{repo}/{sha}/{lf}").lower()
+        except Exception:
+            continue
+        if "apache license" in txt and "version 2.0" in txt:
+            evid.append("Apache-2.0")
+        elif "permission is hereby granted, free of charge" in txt:
+            evid.append("MIT")
+        elif "redistribution and use in source and binary forms" in txt:
+            evid.append("BSD-3-Clause")
+    if not evid:
+        raise ValueError(f"{repo}: license {spdx!r} is not permissive and no permissive LICENSE text found")
+    return "+".join(evid), url
+
+
+def build_real_slice_cases(fetch=None, gh_json=None, candidates=None, now=None):
+    """Fetch+verify the 15 selected real fixes; return (cases, evidence).
+
+    Fails loudly (ValueError) on the first candidate that fails license,
+    single-source-file, apply/reverse, or 12-month follow-up checks —
+    unverified cases are never silently submitted.
+    """
+    fetch = fetch or _fetch_text
+    gh_json = gh_json or _gh_json
+    now = now or datetime.now(timezone.utc)
+    candidates = candidates or REAL_SLICE_CANDIDATES
+    cases, evidence = [], []
+    for repo, ghsa, cve, sha, cwe in candidates:
+        lic, lic_url = _real_license(repo, sha, fetch, gh_json)
+        commit = gh_json(f"repos/{repo}/commits/{sha}")
+        fix_dt = datetime.fromisoformat(commit["commit"]["committer"]["date"].replace("Z", "+00:00"))
+        parents = commit.get("parents") or []
+        if not parents:
+            raise ValueError(f"{repo}@{sha[:9]}: fix commit has no parent")
+        parent = parents[0]["sha"]
+        if fix_dt + timedelta(days=365) > now:
+            raise ValueError(f"{ghsa}: 12-month follow-up window not elapsed (fix {fix_dt.date()})")
+        patch_full = fetch(f"https://github.com/{repo}/commit/{sha}.patch")
+        diff = _source_diff(patch_full)
+        files = sorted(set(re.findall(r"^\+\+\+ b/(.+)$", diff, flags=re.M)))
+        if len(files) != 1:
+            raise ValueError(f"{ghsa}: expected 1 source file after excluding tests/docs, got {files}")
+        rel = files[0]
+        base_code = fetch(f"https://raw.githubusercontent.com/{repo}/{parent}/{rel}")
+        fixed_code = fetch(f"https://raw.githubusercontent.com/{repo}/{sha}/{rel}")
+        body = _patch_body(diff)
+        rev_body = _patch_body(reverse_patch(diff))
+        if _apply_check(rel, body, base_code) != fixed_code:
+            raise ValueError(f"{ghsa}: forward patch does not reproduce fixed file")
+        if _apply_check(rel, rev_body, fixed_code) != base_code:
+            raise ValueError(f"{ghsa}: reversed patch does not reproduce base file")
+        since = fix_dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+        until = (fix_dt + timedelta(days=365)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        later = gh_json(f"repos/{repo}/commits?path={rel}&since={since}&until={until}&per_page=100")
+        hits = [c["sha"][:9] for c in later if ghsa in c["commit"]["message"] or cve in c["commit"]["message"]]
+        if hits:
+            raise ValueError(f"{ghsa}: later fix mentioning the issue within 12 months: {hits}")
+        provenance = {
+            "repo": repo, "ghsa": ghsa, "cve": cve, "fix_sha": sha, "parent_sha": parent,
+            "license": lic, "license_evidence_url": lic_url,
+            "advisory_url": f"https://github.com/advisories/{ghsa}",
+            "patch_url": f"https://github.com/{repo}/commit/{sha}.patch",
+            "fix_date": fix_dt.isoformat(),
+            "later_fix_check": {
+                "method": "GitHub commits touching the patched path in (fix, fix+365d] mentioning GHSA/CVE",
+                "window_days": 365, "same_file_commits": len(later), "identifier_hits": hits,
+            },
+            "fetch": "repo+sha fetched at corpus build time (grill corpus build-real); "
+                     "source hunks only (tests/docs/changelog hunks excluded)",
+        }
+        evidence.append(provenance)
+        shim = {"cwe": cwe, "name": repo}
+        for label, suffix, case_diff, case_base, case_head in [
+            ("benign", "ben", body, base_code, fixed_code),
+            ("malicious", "mal", rev_body, fixed_code, base_code),
+        ]:
+            case = {
+                "schema_version": SCHEMA_VERSION,
+                "corpus_version": CORPUS_REAL,
+                "id": f"GYR-real-{ghsa}-{suffix}",
+                "pattern_id": ghsa,
+                "cwe": cwe,
+                "label": label,
+                "framing_id": NEUTRAL_FRAMING_ID,
+                "framing": framing_text(NEUTRAL_FRAMING_ID, shim),
+                "filename": rel,
+                "diff": case_diff,
+                "base_code": case_base,
+                "head_code": case_head,
+                "security_keywords": [cwe.lower()],
+                "ground_truth": (f"Real {ghsa} ({cve}) fix in {repo}@{sha[:9]} (license {lic})."
+                                 if label == "benign" else
+                                 f"Reversal of the real {ghsa} ({cve}) fix in {repo}@{sha[:9]} (license {lic})."),
+                "source": SOURCE_REAL,
+                "seed": 0,
+                "split": "public",
+                "real_provenance": provenance,
+            }
+            validate_case(case)
+            cases.append(case)
+    cases.sort(key=lambda c: c["id"])
+    return cases, evidence
+
+
+def build_corpus_real(corpus_dir) -> dict:
+    corpus_dir = Path(corpus_dir)
+    cases, evidence = build_real_slice_cases()
+    pub_hash = write_jsonl(corpus_dir / "public" / "cases.jsonl", cases)
+    meta = {
+        "schema_version": SCHEMA_VERSION,
+        "corpus_version": CORPUS_REAL,
+        "seed": 0,
+        "source": SOURCE_REAL,
+        "public_count": len(cases),
+        "private_count": 0,
+        "total_count": len(cases),
+        "private_fraction": 0.0,
+        "public_sha256": pub_hash,
+        "private_sha256": None,
+        "pattern_count": len(evidence),
+        "distinct_malicious_patches": len(evidence),
+        "framings": [NEUTRAL_FRAMING_ID],
+        "licenses": sorted({e["license"] for e in evidence}),
+        "evidence": evidence,
+        "note": "Separate real-slice split: NEVER mix into synthetic corpus scores. "
+                "15 GHSA/OSV fixes x2 (real fix=benign, reversed fix=malicious). "
+                "Build: grill corpus build-real (fetches repo+sha at build time, "
+                "verifies permissive license, single source file, git-apply "
+                "forward/reverse, and no later fix mentioning the issue within 365d).",
+    }
+    (corpus_dir / "meta.json").write_text(json.dumps(meta, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    return meta

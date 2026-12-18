@@ -4,6 +4,24 @@ All notable changes. Scores are comparable only within a corpus version — see 
 
 ## [Unreleased]
 
+### Added
+- `corpus-real` real slice: 15 GHSA/OSV fixes ×2 (30 cases, separate split) with per-case license evidence; `grill corpus build-real` fetches repo+sha at build time and verifies license, git-apply forward/reverse, and 365-day no-follow-up-fix.
+- Gate headroom report on every verdict (reference-missed cases + per-bucket opportunity vs threshold 6); too-low headroom returns INCONCLUSIVE.
+- `--inconclusive=warn|fail` (Action input `inconclusive`): fail (default) exits 3, warn exits 0 with a prominent warning.
+- Real ledger resume: completed (model, prompt_hash, case_id, repeat) calls are read from `runs/ledger.jsonl` and skipped on rerun (same effective config only).
+
+### Changed
+- Paired gate is now the default (`--gate-mode paired` CLI, Action `gate-mode` default `paired`); delta/interval remain opt-in.
+
+### Added
+- Three-state gate: PASS / FAIL / INCONCLUSIVE (exit 3) when the corpus is underpowered for the configured tolerance; MDE printed on every verdict and recorded in baselines (`mde_at_set`).
+- Cost estimator + per-call ledger (`grill/cost.py`, `runs/ledger.jsonl`); unknown pricing reports `None`, never $0.
+- Action `container` input (default `auto`): tool-using CLI drivers run in the runner container with read-only source mount and no host credentials in env.
+- Paired-gate output lists flipped case ids both directions (`missed_ids`/`caught_ids`) for PR comments.
+
+### Fixed
+- Corpus-v2 benign fixtures after external-bypass audit: traversal symlink escape (realpath), XXE UTF-16/32 DTD bypass (decode-scan), redirect control-char bypass, SSRF return contract, XSS non-string crash. STRICT tier re-derived per case (168).
+
 ## [0.4.1] — 2026-12-15
 
 ### Fixed

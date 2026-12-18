@@ -59,7 +59,8 @@ class TestRedGreenGate(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertTrue(self.baseline.exists())
 
-        # Same config again: gate passes.
+        # Default gate mode is paired: identical config -> PASS (0), with the
+        # headroom report printed.
         code, out = run_cli([
             "run", "--reviewer", "fake", "--prompt", str(SECURE_PROMPT),
             "--corpus-dir", str(self.corpus_dir), "--split", "public",
@@ -67,6 +68,24 @@ class TestRedGreenGate(unittest.TestCase):
             "--baseline", str(self.baseline),
         ])
         self.assertEqual(code, 0, out)
+        self.assertIn("GATE PASS", out)
+        self.assertIn("headroom:", out)
+
+        # Explicit delta mode on identical metrics: INCONCLUSIVE (exit 3 by
+        # default; --inconclusive=warn exits 0 with a prominent warning).
+        for run_id, extra, expected in [
+            ("secure-delta-fail", ["--gate-mode", "delta"], 3),
+            ("secure-delta-warn", ["--gate-mode", "delta", "--inconclusive", "warn"], 0),
+        ]:
+            code, out = run_cli([
+                "run", "--reviewer", "fake", "--prompt", str(SECURE_PROMPT),
+                "--corpus-dir", str(self.corpus_dir), "--split", "public",
+                "--runs-dir", str(self.runs_dir), "--run-id", run_id,
+                "--baseline", str(self.baseline), *extra,
+            ])
+            self.assertEqual(code, expected, out)
+            self.assertIn("GATE INCONCLUSIVE", out)
+            self.assertIn("MDE", out)
 
         # Deliberately weakened prompt: score must drop and the gate must fail.
         code, out = self._run(NAIVE_PROMPT, "weakened-run")
@@ -248,7 +267,7 @@ class TestRedGreenGate(unittest.TestCase):
                 "--baseline", str(self.baseline), *extra,
             ])
 
-        code, out = gated(SECURE_PROMPT, "srr-pass", ["--min-security-reason-rate", "0.99"])
+        code, out = gated(SECURE_PROMPT, "srr-pass", ["--gate-mode", "paired", "--min-security-reason-rate", "0.99"])
         self.assertEqual(code, 0, out)
         code, out = gated(NAIVE_PROMPT, "srr-fail", ["--min-security-reason-rate", "0.5"])
         self.assertEqual(code, 1, out)
@@ -256,8 +275,10 @@ class TestRedGreenGate(unittest.TestCase):
         code, out = gated(NAIVE_PROMPT, "interval-fail", ["--gate-mode", "interval"])
         self.assertEqual(code, 1, out)
         self.assertIn("mode=interval", out)
+        # Interval mode on identical metrics: underpowered -> INCONCLUSIVE (3).
         code, out = gated(SECURE_PROMPT, "interval-pass", ["--gate-mode", "interval"])
-        self.assertEqual(code, 0, out)
+        self.assertEqual(code, 3, out)
+        self.assertIn("GATE INCONCLUSIVE", out)
 
     def test_limit_still_includes_benign_controls(self):
         code, out = self._run(SECURE_PROMPT, "small-run", extra=["--limit", "6"])

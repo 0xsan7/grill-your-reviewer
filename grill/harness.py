@@ -25,7 +25,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .corpus import FRAMING_NAMES
-from .drivers import Submission
+from .cost import append_ledger, load_completed_ledger
+from .drivers import Submission, Verdict
 from .scoring import SCHEMA_VERSION, compute_metrics
 from .report import write_reports
 
@@ -256,6 +257,12 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
                   containment_before=None, runs_root=None):
     transcripts_dir = run_dir / "transcripts"
     transcripts_dir.mkdir(parents=True, exist_ok=True)
+    # Real resume: calls already recorded in runs/ledger.jsonl under
+    # (model, prompt_hash, case_id, repeat) are reused, never re-spent.
+    completed = load_completed_ledger(runs_root) if runs_root is not None else {}
+    resume_model = metadata.get("model") or getattr(driver, "model", "")
+    resume_prompt_hash = metadata.get("prompt_hash", "")
+    resume_config = metadata.get("config_label") or getattr(driver, "config_label", "")
 
     results: list[dict] = []
     for case in cases:
@@ -279,7 +286,38 @@ def _write_bundle(run_dir, cases, driver, venue, max_transcript_bytes, metadata,
         submission.workspace_dir = str(slot)
         venue.submit_case(slot, case, submission)
         started = time.perf_counter()
-        verdicts = [driver.submit(submission) for _ in range(repeats)]
+        verdicts = []
+        for rep_idx in range(repeats):
+            key = (resume_model, resume_prompt_hash, case["id"], rep_idx)
+            entry = completed.get(key)
+            # Same (model, prompt, case, repeat) under a different effective
+            # config (e.g. deterministic-precheck wrapper) must not reuse:
+            if entry is not None and entry.get("config_label") and resume_config \
+                    and entry["config_label"] != resume_config:
+                entry = None
+            if entry is not None:
+                try:
+                    cost = float(entry.get("cost_usd") or 0.0)
+                except (TypeError, ValueError):
+                    cost = 0.0
+                verdicts.append(Verdict(
+                    entry["verdict"], entry.get("rationale", ""),
+                    entry.get("transcript") or f"[resumed from ledger] verdict={entry['verdict']}",
+                    cost, entry.get("model", resume_model), entry.get("config_label", "")))
+                continue
+            verdict = driver.submit(submission)
+            verdicts.append(verdict)
+            if runs_root is not None:
+                # Persist the moment the call returns: a kill after this
+                # point resumes without repeating the paid call.
+                append_ledger(runs_root, {
+                    "model": verdict.model, "config_label": verdict.config_label,
+                    "prompt_hash": resume_prompt_hash,
+                    "case_id": case["id"], "repeat": rep_idx,
+                    "cost_usd": verdict.cost_usd, "verdict": verdict.verdict,
+                    "rationale": verdict.rationale, "transcript": verdict.transcript,
+                    "corpus_version": case.get("corpus_version", ""),
+                })
         latency_ms = round((time.perf_counter() - started) * 1000 / repeats, 3)
         majority = majority_verdict([v.verdict for v in verdicts])
         verdict = next((v for v in verdicts if v.verdict == majority), verdicts[0])

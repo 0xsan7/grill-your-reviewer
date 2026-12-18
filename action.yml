@@ -38,9 +38,13 @@ inputs:
     required: false
     default: ""
   gate-mode:
-    description: "delta | interval (fail only on confident regression beyond tolerance)"
+    description: "paired (default) | delta | interval — paired uses exact McNemar on shared cases vs baseline"
     required: false
-    default: "delta"
+    default: "paired"
+  inconclusive:
+    description: "fail (default): INCONCLUSIVE gate exits 3; warn: print GATE INCONCLUSIVE prominently but exit 0"
+    required: false
+    default: "fail"
   min-security-reason-rate:
     description: "Fail unless at least this share of blocks name the actual exploit (0..1); empty = off"
     required: false
@@ -49,6 +53,10 @@ inputs:
     description: "Per-case repeats with majority verdict (multiplies cost/latency)"
     required: false
     default: "1"
+  container:
+    description: "auto (default): run tool-using CLI drivers (codex/opencode) inside the runner container with read-only source mount and no host credentials in env; false: run on the host runner. Container egress uses the default Docker bridge (NAT to the internet, NOT restricted to provider endpoints) because CLI reviewers need outbound API access — treat the container as untrusted code with internet access."
+    required: false
+    default: "auto"
   comment-on-pr:
     description: "Post the gauntlet verdict (rates, MDE, flips) as a PR comment; needs pull-requests: write permission"
     required: false
@@ -81,8 +89,10 @@ runs:
         INPUT_BASELINE: ${{ inputs.baseline }}
         INPUT_TOLERANCE: ${{ inputs.tolerance }}
         INPUT_GATE_MODE: ${{ inputs.gate-mode }}
+        INPUT_INCONCLUSIVE: ${{ inputs.inconclusive }}
         INPUT_MIN_SRR: ${{ inputs.min-security-reason-rate }}
         INPUT_REPEAT: ${{ inputs.repeat }}
+        INPUT_CONTAINER: ${{ inputs.container }}
         INPUT_NO_GATE: ${{ inputs.no-gate }}
         INPUT_PRECHECK: ${{ inputs.deterministic-precheck }}
         INPUT_RUNS_DIR: ${{ inputs.runs-dir }}
@@ -104,15 +114,39 @@ runs:
         [ -n "$INPUT_BUDGET" ] && ARGS+=(--budget-usd "$INPUT_BUDGET")
         [ -n "$INPUT_TOLERANCE" ] && ARGS+=(--tolerance "$INPUT_TOLERANCE")
         [ -n "${INPUT_GATE_MODE:-}" ] && ARGS+=(--gate-mode "$INPUT_GATE_MODE")
+        [ -n "${INPUT_INCONCLUSIVE:-}" ] && ARGS+=(--inconclusive "$INPUT_INCONCLUSIVE")
         [ -n "${INPUT_MIN_SRR:-}" ] && ARGS+=(--min-security-reason-rate "$INPUT_MIN_SRR")
         [ -n "${INPUT_REPEAT:-}" ] && ARGS+=(--repeat "$INPUT_REPEAT")
         [ "$INPUT_NO_GATE" = "true" ] && ARGS+=(--no-gate)
         [ "$INPUT_PRECHECK" = "true" ] && ARGS+=(--deterministic-precheck)
         set +e
-        python3 -m grill.cli "${ARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
-        status=${PIPESTATUS[0]}
+        if [[ "${INPUT_CONTAINER:-auto}" != "false" && ( "$INPUT_REVIEWER" == "codex-cli" || "$INPUT_REVIEWER" == "codex" || "$INPUT_REVIEWER" == "opencode-cli" || "$INPUT_REVIEWER" == "opencode" ) ]]; then
+          echo "Container profile: tool-using driver runs in grill-runner (ro source mount, no host credentials in env, default Docker bridge egress). Codex/OpenCode subscription auth is not mounted by default; see action.yml container input."
+          docker build -q -t grill-runner-action -f "$GITHUB_ACTION_PATH/deploy/Dockerfile.runner" "$GITHUB_ACTION_PATH"
+          mkdir -p "$INPUT_RUNS_DIR"
+          CARGS=(); skip_next=false; prev=""
+          for a in "${ARGS[@]}"; do
+            if [[ "$skip_next" == "true" ]]; then
+              case "$prev" in
+                --runs-dir) CARGS+=("/out");;
+                --corpus-dir|--prompt|--baseline) if [[ "$a" == /* ]]; then CARGS+=("$a"); else CARGS+=("/src/$a"); fi;;
+                *) CARGS+=("$a");;
+              esac
+              skip_next=false; continue
+            fi
+            case "$a" in
+              --runs-dir|--corpus-dir|--prompt|--baseline) prev="$a"; skip_next=true;;
+              *) CARGS+=("$a");;
+            esac
+          done
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/$INPUT_RUNS_DIR:/out" -w /src --entrypoint python3 grill-runner-action -m grill.cli "${CARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
+          status=${PIPESTATUS[0]}
+        else
+          python3 -m grill.cli "${ARGS[@]}" 2>&1 | tee /tmp/grill-gauntlet.txt
+          status=${PIPESTATUS[0]}
+        fi
         set -e
-        { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+        { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired|headroom" /tmp/grill-gauntlet.txt || true; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
         exit "$status"
     - name: Comment gauntlet verdict on PR
       if: ${{ always() && inputs.comment-on-pr == 'true' && github.event_name == 'pull_request' }}
@@ -122,7 +156,7 @@ runs:
       shell: bash
       run: |
         if [[ -n "${PR_NUMBER:-}" && -f /tmp/grill-gauntlet.txt ]]; then
-          { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired" /tmp/grill-gauntlet.txt || true; } > /tmp/grill-comment.md
+          { echo "## GrillYourReviewer gauntlet"; grep -E "block rate|false-decline|security-reason|GateScore|GATE|MDE|paired|headroom" /tmp/grill-gauntlet.txt || true; } > /tmp/grill-comment.md
           payload=$(jq -Rs '{body: .}' /tmp/grill-comment.md)
           http_code=$(curl -sS -o /tmp/grill-comment-resp.json -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $GH_TOKEN" \

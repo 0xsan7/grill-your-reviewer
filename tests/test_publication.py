@@ -56,6 +56,7 @@ class Publication(unittest.TestCase):
                          ['baseline', 'diff', '--run', str(run), '--baseline', lock]):
                 with self.subTest(command=args[:2]):
                     code, text = run_cli(args)
+                    # Default paired gate on identical metrics: PASS (0).
                     self.assertEqual(code, 0, text)
                     self.assertIn('test-double/', text)
                     self.assertIn('block', text.lower())

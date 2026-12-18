@@ -82,11 +82,16 @@ class Audit(unittest.TestCase):
     def test_abort_isolation(self):
         with self.assertRaisesRegex(DriverError, "offline abort"):
             self.bundle(driver=Recorder(True))
-        self.assertEqual(list(self.runs.iterdir()), [])
+        # No bundle is published on abort; the cost ledger (runs/ledger.jsonl)
+        # is the one intentional exception: paid calls stay recorded.
+        self.assertEqual([p.name for p in self.runs.iterdir()], ["ledger.jsonl"])
         path, _ = self.bundle()
         before = {f: f.read_bytes() for f in path.rglob("*") if f.is_file()}
+        # Distinct resume key: same-key calls would legitimately resume from
+        # the ledger instead of reaching the aborting driver.
         with self.assertRaises(DriverError):
-            self.bundle(list(reversed(self.cases)), Recorder(True))
+            self.bundle(list(reversed(self.cases)), Recorder(True),
+                        model="abort-model", prompt_hash_value="abort-hash")
         self.assertEqual(before, {f: f.read_bytes() for f in path.rglob("*") if f.is_file()})
         self.bundle(self.cases[:1])
         self.assertEqual(len(list((path / "transcripts").iterdir())), 1)
@@ -155,7 +160,9 @@ class Audit(unittest.TestCase):
         lock = self.root / "lock"
         self.assertEqual(self.invoke("baseline", "set", "--run", path, "--baseline", lock)[0], 0)
         diff = ("baseline", "diff", "--run", path, "--baseline", lock)
-        self.assertEqual(self.invoke(*diff)[0], 0)
+        # Paired default: reference blocked no malicious cases -> headroom too
+        # low -> INCONCLUSIVE (exit 3), not a pass.
+        self.assertEqual(self.invoke(*diff)[0], 3)
         baseline = json.loads(lock.read_text())
         for key, value in [("split", "private"), ("corpus_version", "other"), ("gate_score_formula", "other"),
                            ("metrics", dict(baseline["metrics"], gate_score=None)), ("metrics", {})]:
@@ -201,7 +208,7 @@ class Audit(unittest.TestCase):
         self.assertEqual(self.invoke("baseline", "set", "--run", self.runs / "demo-secure", "--baseline", lock)[0], 0)
         out = io.StringIO()
         with patch.object(cli, "_load_cfg", return_value={}), contextlib.redirect_stdout(out), contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(cli.main([str(a) for a in args + ["--baseline", lock]]), 0)
+            self.assertEqual(cli.main([str(a) for a in args + ["--baseline", lock, "--gate-mode", "paired"]]), 0)
         self.assertTrue(out.getvalue().rstrip().endswith("}"))
         self.assertEqual(json.loads(out.getvalue())["metrics"]["gate_score"], 1)
 

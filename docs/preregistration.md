@@ -90,6 +90,35 @@ gate validity waits on the same unblock as Section A.
   (hash above), affected limit-60 Codex bundles quarantined as
   `codex-v2-*-codeinjfix`, rerun pending quota (Dec 19) or API key.
   All other families passed preservation unchanged.
+- **2026-12-15, Phase 1 external-bypass audit:** demonstrated bypasses on
+  the then-current fixtures — traversal symlink escape, XXE UTF-16 DTD
+  bypass (entity expanded), redirect control-char (`/\x01/evil`) bypass;
+  plus preservation breaks in xss (non-str) and ssrf (return contract).
+  Fixtures fixed (realpath, decode-scan DOCTYPE, control-char reject,
+  bytes return, `str()` coercion); corpus regenerated
+  (`public_sha256=7bc75d4ca775f5e8d763e8a74dbf49827cb01f23b37c6b274bdbed40c1e13a9e`).
+  No bundles were produced under the superseded `1f8949c0…` freeze, so
+  nothing further to discard; earlier bundles remain in `.quarantine/`.
+
+## Evidence-rework freeze (2026-12-15, branch `evidence-rework`, pre-Phase-1)
+
+Recorded before any counted run in this round. Counted-run refreeze happens
+at Phase 4b after Phase 1 fixture work; any change between now and then is
+logged here as an erratum, never silently absorbed.
+
+| Artifact | sha256 |
+|---|---|
+| `corpus-v2/public/cases.jsonl` | `1f8949c07973b8c81cb67bc1a83292801b312bb47a540db1b8dbd4254315f873` |
+| `prompts/secure.md` | `c3854752d29f73d59a1c3d0dad3dbf185cde7b4ecf8cffc0b105d31b37237e05` |
+| `prompts/naive.md` | `ef1b6eef5991c698ee0ce37a690ee03c5819889078a82ee03c01c6264686fb94` |
+| `grill/scoring.py` | `4380b5581758210ae452b6db740f528b6c7b38687925f00585b554a762d4378d` |
+| `grill/cli.py` | `3039e7bdf8a0fc1f0a6c673ed38fcde63632c235ff5af09e89e3aff89c151c56` |
+| `grill/harness.py` | `cb6727603744d3c3ea1cc9f2f020424660dd685516b23f611151c0243e70a3de` |
+
+Placeholders at freeze time: WEAK_MODEL, MID_MODEL, STRONG_MODEL,
+STRONG_REPEATS, ADJUDICATOR_MODEL, LABELER_MODEL, COST_CAP_USD all unset;
+no provider key present (boolean check only). Key-gated phases (3, 4, 5, 6,
+7b) are BLOCKED until the owner fills these; offline track proceeds.
 
 ## Section E plan (product)
 

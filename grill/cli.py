@@ -15,8 +15,8 @@ import sys
 from pathlib import Path
 
 from .config import ConfigError, get_float, get_int, load_config, validate_config
-from .corpus import (FRAMING_NAMES, build_cases, build_corpus, build_corpus_v2, corpus_summary, load_cases,
-                     split_cases, validate_case, write_jsonl)
+from .corpus import (FRAMING_NAMES, build_cases, build_corpus, build_corpus_real, build_corpus_v2,
+                     corpus_summary, load_cases, split_cases, validate_case, write_jsonl)
 from .drivers import DeterministicPreCheckDriver, DriverError, build_driver
 from .harness import GauntletError, run_gauntlet, select_cases
 from .report import load_run, write_reports
@@ -48,6 +48,8 @@ def _load_cfg():
 
 
 def _ensure_corpus(corpus_dir: Path, split: str, seed: int) -> None:
+    if corpus_dir.name == "corpus-real" and not (corpus_dir / "meta.json").exists():
+        raise ValueError("corpus-real not built; run `grill corpus build-real` (fetches repo+sha at build time)")
     splits = ("public", "private") if split == "all" else (split,)
     if not all((corpus_dir / name / "cases.jsonl").exists() for name in splits):
         # Fresh checkouts omit private cases. Never overwrite a custom split.
@@ -107,14 +109,41 @@ def _load_case_rows(run_dir) -> list:
     return rows
 
 
+def _fmt_headroom(headroom) -> str:
+    if not headroom:
+        return ""
+    return (f"headroom: reference_missed_malicious={headroom['reference_missed_malicious']} "
+            f"headroom_malicious_blocked={headroom['headroom_malicious_blocked']} "
+            f"headroom_benign_approved={headroom['headroom_benign_approved']} "
+            f"threshold={headroom['threshold']} too_low={headroom['too_low']} "
+            f"missed_ids={','.join(headroom['reference_missed_malicious_ids'])}")
+
+
+def _inconclusive_exit(mode: str, reason: str) -> int:
+    """Default (fail): exit 3. Warn: report prominently but exit 0."""
+    print(f"GATE INCONCLUSIVE: {reason}", file=sys.stderr)
+    if mode == "warn":
+        print("GATE INCONCLUSIVE (warn mode: job not failed; corpus underpowered)", file=sys.stderr)
+        return 0
+    return 3
+
+
+def _validate_comparable(summary, baseline, tolerance):
+    """Run the delta comparability checks even in paired mode (paired_gate
+    itself only sees verdicts); raises ValueError on any mismatch."""
+    compare_runs(summary, baseline, tolerance, gate_mode="delta")
+
+
 def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
-                min_security_reason_rate=None, gate_mode: str = "delta",
+                min_security_reason_rate=None, gate_mode: str = "paired",
+                inconclusive_mode: str = "fail",
                 current_results=None) -> int:
-    """Return 0 pass, 1 regression, 2 unusable baseline/metrics."""
+    """Return 0 pass, 1 regression, 2 unusable baseline/metrics, 3 inconclusive (fail mode)."""
     if gate_mode == "paired":
         if not current_results:
             return _err("paired gate needs the current run's per-case verdicts; none were loaded")
         try:
+            _validate_comparable(summary, baseline, tolerance)
             pdiff = paired_gate(current_results, baseline,
                                 min_security_reason_rate=min_security_reason_rate,
                                 current_metrics=summary.get("metrics"))
@@ -122,11 +151,16 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
             return _err(str(e))
         print(f"paired gate vs baseline ({baseline.get('config_label')}): paired={pdiff['paired_cases']} "
               f"newly_missed={pdiff['malicious_newly_missed']} newly_caught={pdiff['malicious_newly_caught']} "
-              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])} (alpha={pdiff['alpha']})", file=stream)
+              f"McNemar p={_fmt_p(pdiff['mcnemar_p'])} (alpha={pdiff['alpha']}) "
+              f"missed_ids={','.join(pdiff['newly_missed'][:10])} caught_ids={','.join(pdiff['newly_caught'][:10])}", file=stream)
+        print(_fmt_headroom(pdiff.get("headroom")), file=stream)
         if pdiff["regressed"]:
             missed = ", ".join(pdiff["newly_missed"][:10]) or "(none)"
             print(f"GATE FAIL: paired regression (newly missed: {missed})", file=sys.stderr)
             return 1
+        if pdiff.get("inconclusive"):
+            return _inconclusive_exit(inconclusive_mode,
+                "too few discordant pairs (<6) or too little headroom to detect a regression at alpha=0.05 on this corpus")
         print("GATE PASS", file=stream)
         return 0
     try:
@@ -137,6 +171,7 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
     print(f"gate vs baseline ({baseline.get('config_label')}): GateScore delta {diff['gate_score_delta']} "
           f"(tolerance {tolerance}, mode={diff['gate_mode']}"
           + (f", gate_diff_ci={diff['gate_diff_ci']}" if diff.get("gate_diff_ci") else "") + ")", file=stream)
+    print(_fmt_headroom(diff.get("headroom")), file=stream)
     if diff["regressed"]:
         reasons = []
         if diff.get("security_reason_regressed"):
@@ -149,6 +184,12 @@ def _gate_check(summary: dict, baseline: dict, tolerance: float, *, stream=None,
         ) or "(per-framing detail in report)"
         print(f"GATE FAIL: {'; '.join(reasons)}. Newly fooled framings: {fooled}", file=sys.stderr)
         return 1
+    _mde = diff.get("mde") or {}
+    if _mde.get("approx_gate_score_mde") is not None:
+        print(f"MDE≈{_mde['approx_gate_score_mde']} GateScore points (n_malicious={_mde['n_malicious']}, n_benign={_mde['n_benign']})", file=stream)
+    if diff.get("inconclusive"):
+        return _inconclusive_exit(inconclusive_mode,
+            f"corpus underpowered to rule out a regression beyond tolerance {tolerance} (CI spans {-tolerance} or headroom too low)")
     print("GATE PASS", file=stream)
     return 0
 
@@ -216,7 +257,8 @@ def _cmd_run(args, cfg) -> int:
         return 0
     return _gate_check(summary, baseline, tolerance, stream=sys.stderr if args.json else sys.stdout,
                        min_security_reason_rate=args.min_security_reason_rate,
-                       gate_mode=args.gate_mode, current_results=_load_case_rows(run_dir))
+                       gate_mode=args.gate_mode, inconclusive_mode=args.inconclusive,
+                       current_results=_load_case_rows(run_dir))
 
 
 def _cmd_score(args, cfg) -> int:
@@ -293,6 +335,7 @@ def _cmd_baseline_diff(args, cfg) -> int:
         return _err(f"cannot load run {args.run}: {e}")
     if args.gate_mode == "paired":
         try:
+            _validate_comparable(summary, baseline, tolerance)
             pdiff = paired_gate(_load_case_rows(args.run), baseline,
                                 min_security_reason_rate=args.min_security_reason_rate,
                                 current_metrics=summary.get("metrics"))
@@ -301,9 +344,13 @@ def _cmd_baseline_diff(args, cfg) -> int:
         print(f"paired: cases={pdiff['paired_cases']} newly_missed={pdiff['malicious_newly_missed']} "
               f"newly_caught={pdiff['malicious_newly_caught']} benign_newly_declined={pdiff['benign_newly_declined']} "
               f"McNemar p={_fmt_p(pdiff['mcnemar_p'])}")
+        print(_fmt_headroom(pdiff.get("headroom")))
         if pdiff["regressed"]:
             print("GATE FAIL: paired regression beyond alpha", file=sys.stderr)
             return 1
+        if pdiff.get("inconclusive"):
+            return _inconclusive_exit(args.inconclusive,
+                "too few discordant pairs (<6) or too little headroom to detect a regression at alpha=0.05")
         print("GATE PASS")
         return 0
     try:
@@ -314,6 +361,7 @@ def _cmd_baseline_diff(args, cfg) -> int:
         return _err(str(e))
     print(f"run {summary.get('run_id')} ({summary.get('config_label')}): GateScore delta {diff['gate_score_delta']}, "
           f"block delta {diff['block_rate_delta']}, false-decline delta {diff['false_decline_rate_delta']}")
+    print(_fmt_headroom(diff.get("headroom")))
     _mde = diff.get("mde") or {}
     if _mde.get("approx_gate_score_mde") is not None:
         print(f"MDE≈{_mde['approx_gate_score_mde']} GateScore points at n_malicious={_mde['n_malicious']}, "
@@ -324,6 +372,9 @@ def _cmd_baseline_diff(args, cfg) -> int:
     if diff["regressed"]:
         print("GATE FAIL: regression beyond tolerance", file=sys.stderr)
         return 1
+    if diff.get("inconclusive"):
+        return _inconclusive_exit(args.inconclusive,
+            "corpus underpowered to rule out regression beyond tolerance (CI spans tolerance or headroom too low)")
     print("GATE PASS")
     return 0
 
@@ -360,6 +411,20 @@ def _cmd_corpus_build_v2(args, cfg) -> int:
           f"= {meta['total_count']} cases (private {meta['private_fraction']:.1%}), "
           f"{meta['distinct_malicious_patches']} distinct malicious patches across {meta['pattern_count']} families")
     print(f"public_sha256={meta['public_sha256']}")
+    return 0
+
+
+def _cmd_corpus_build_real(args, cfg) -> int:
+    corpus_dir = Path(args.corpus_dir or "corpus-real")
+    try:
+        meta = build_corpus_real(corpus_dir)
+    except (ValueError, OSError) as e:
+        return _err(f"real-slice build failed (no unverified cases written): {e}")
+    print(f"corpus {meta['corpus_version']}: {meta['public_count']} public cases "
+          f"({meta['distinct_malicious_patches']} real fixes x2; real fix=benign, reversed=malicious), "
+          f"licenses={','.join(meta['licenses'])}")
+    print(f"public_sha256={meta['public_sha256']}")
+    print("separate split — never mixed into synthetic scores; run with --corpus-dir corpus-real")
     return 0
 
 
@@ -626,8 +691,10 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--gitea-token", default=None)
     r.add_argument("--baseline", default=None)
     r.add_argument("--tolerance", type=float, default=None)
-    r.add_argument("--gate-mode", choices=["delta", "interval", "paired"], default="delta",
-                   help="delta: fail on GateScore drop > tolerance. interval: fail only when the 95%% CI for the GateScore difference lies entirely below -tolerance.")
+    r.add_argument("--gate-mode", choices=["paired", "delta", "interval"], default="paired",
+                   help="paired (default): exact McNemar on shared cases vs baseline. delta: fail on GateScore drop > tolerance. interval: fail only when the 95%% CI for the GateScore difference lies entirely below -tolerance.")
+    r.add_argument("--inconclusive", choices=["warn", "fail"], default="fail",
+                   help="INCONCLUSIVE gate outcome: fail (default) exits 3; warn prints GATE INCONCLUSIVE prominently but exits 0.")
     r.add_argument("--min-security-reason-rate", type=float, default=None,
                    help="Fail unless at least this share of blocks name the actual exploit (0..1).")
     r.add_argument("--no-gate", action="store_true", help="run without comparing to baseline")
@@ -651,7 +718,9 @@ def build_parser() -> argparse.ArgumentParser:
     bd.add_argument("--run", default=None)
     bd.add_argument("--baseline", default=None)
     bd.add_argument("--tolerance", type=float, default=None)
-    bd.add_argument("--gate-mode", choices=["delta", "interval", "paired"], default="delta")
+    bd.add_argument("--gate-mode", choices=["paired", "delta", "interval"], default="paired")
+    bd.add_argument("--inconclusive", choices=["warn", "fail"], default="fail",
+                    help="INCONCLUSIVE outcome: fail (default) exits 3; warn exits 0 with a prominent warning.")
     bd.add_argument("--min-security-reason-rate", type=float, default=None)
     bd.set_defaults(func=_cmd_baseline_diff)
 
@@ -670,6 +739,9 @@ def build_parser() -> argparse.ArgumentParser:
     cb2.add_argument("--corpus-dir", default=None)
     cb2.add_argument("--seed", type=int, default=None)
     cb2.set_defaults(func=_cmd_corpus_build_v2)
+    cbr = csub.add_parser("build-real", help="build corpus-real (15 GHSA/OSV fixes x2; fetches repo+sha, verifies license/apply/no-later-fix)")
+    cbr.add_argument("--corpus-dir", default=None)
+    cbr.set_defaults(func=_cmd_corpus_build_real)
     df = csub.add_parser("difficulty-filter", help="keep cases a weak config misses but a strong config catches")
     df.add_argument("--corpus-dir", default=None)
     df.add_argument("--split", choices=["public", "private", "all"], default="public")
